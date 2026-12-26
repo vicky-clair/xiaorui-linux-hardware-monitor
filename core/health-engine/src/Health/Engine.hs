@@ -38,13 +38,30 @@ analyze req =
       ruleVer = reqRuleVersion req
       prevStateMap = M.fromList [(snapStateKey s, s) | s <- reqPrevAlertStates req]
 
+      -- 按 (sensor_id, metric) 分组，防止多传感器或不同量纲指标（如字节数与百分比）交错拼接触发误报
+      groupHistory :: [HistoryPoint] -> [[HistoryPoint]]
+      groupHistory pts =
+        M.elems $
+          foldl'
+            (\acc p -> M.insertWith (flip (<>)) (hpSensorId p, hpMetric p) [p] acc)
+            M.empty
+            pts
+
+      pickDominantTrend :: [TrendDirection] -> TrendDirection
+      pickDominantTrend ts
+        | TrendRising `elem` ts = TrendRising
+        | TrendFalling `elem` ts = TrendFalling
+        | TrendStable `elem` ts = TrendStable
+        | otherwise = TrendInsufficientData
+
       evalDevice dev =
         let devId = refDeviceId dev
             devReadings = filter (\r -> readingDeviceId r == devId) (reqReadings req)
             devHistory = filter (\h -> hpDeviceId h == devId) (reqHistoryPoints req)
             tempHistory = filter (\h -> hpMetric h == "temperature") devHistory
-            trend = computeTrend (if null tempHistory then devHistory else tempHistory)
-            anomalies = detectAnomalies (if null tempHistory then devHistory else tempHistory)
+            targetGroups = groupHistory (if null tempHistory then devHistory else tempHistory)
+            trend = pickDominantTrend (map computeTrend targetGroups)
+            anomalies = concatMap detectAnomalies targetGroups
             correlations = detectCorrelations devReadings trend
             applicableRules = filter (`ruleAppliesTo` dev) (reqRules req)
 

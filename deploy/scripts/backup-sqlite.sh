@@ -21,9 +21,17 @@ HOST_OUT="${ABS_BACKUP_DIR}/${BACKUP_FILE}"
 echo "[backup] Starting online SQLite backup (${TIMESTAMP})..."
 
 CHECK_RES=""
+CONTAINER_TMP=""
+cleanup_tmp() {
+  if [[ -n "${CONTAINER}" && -n "${CONTAINER_TMP}" ]]; then
+    docker exec "${CONTAINER}" rm -f "${CONTAINER_TMP}" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup_tmp EXIT
 
 if [[ -n "${CONTAINER}" ]]; then
-  CONTAINER_TMP="/tmp/${BACKUP_FILE}"
+  # 写入与源库同持久化卷的临时文件，避免受限于 64 MiB /tmp tmpfs
+  CONTAINER_TMP="$(dirname "${DB_PATH}")/.backup-${TIMESTAMP}.sqlite"
   CHECK_RES="$(docker exec "${CONTAINER}" bun -e "
     import { Database } from 'bun:sqlite';
     const db = new Database(process.argv[1], { readonly: true });
@@ -36,14 +44,15 @@ if [[ -n "${CONTAINER}" ]]; then
     console.log(row && row.integrity_check ? row.integrity_check : 'error');
   " "${DB_PATH}" "${CONTAINER_TMP}")"
   if [[ "${CHECK_RES}" != "ok" ]]; then
-    docker exec "${CONTAINER}" rm -f "${CONTAINER_TMP}" || true
     echo "[backup] ERROR: In-container backup integrity check failed: ${CHECK_RES}" >&2
     exit 1
   fi
   docker cp "${CONTAINER}:${CONTAINER_TMP}" "${HOST_OUT}"
   docker exec "${CONTAINER}" rm -f "${CONTAINER_TMP}"
+  CONTAINER_TMP=""
 elif command -v sqlite3 >/dev/null 2>&1; then
-  sqlite3 "${DB_PATH}" ".timeout 5000" "VACUUM INTO '${HOST_OUT}';"
+  ESCAPED_OUT="${HOST_OUT//\'/\'\'}"
+  sqlite3 "${DB_PATH}" ".timeout 5000" "VACUUM INTO '${ESCAPED_OUT}';"
 elif command -v bun >/dev/null 2>&1; then
   bun -e "
     import { Database } from 'bun:sqlite';

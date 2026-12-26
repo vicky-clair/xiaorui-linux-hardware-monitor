@@ -78,11 +78,20 @@ async fn ipc_handshake_ack_and_bounded_eviction_diagnostic() {
             .await
             .expect("send hello_ack");
 
-        // 2. Expect 1 drop diagnostic + 3 buffered frames (inventory first, then 2 readings)
+        // 2. Expect 3 buffered frames (inventory first, then 2 readings) followed by 1 drop diagnostic
+        //    with strictly increasing sequence numbers (prevents API cursor inversion — CQ-C-002)
+        let mut prev_seq = 0u64;
         for _ in 0..4 {
             let msg = recv_ipc_message(&mut server_stream, &mut decoder, timeout)
                 .await
                 .expect("msg");
+            assert!(
+                msg.sequence > prev_seq,
+                "expected strictly increasing sequence: {} > {}",
+                msg.sequence,
+                prev_seq
+            );
+            prev_seq = msg.sequence;
             received_types.push(msg.message_type);
             let reply = make_reply(
                 &msg,
@@ -107,10 +116,10 @@ async fn ipc_handshake_ack_and_bounded_eviction_diagnostic() {
     assert_eq!(
         types,
         vec![
-            IpcMessageType::Diagnostic, // IPC_BUFFER_DROPPED
-            IpcMessageType::Inventory,  // preserved over readings!
+            IpcMessageType::Inventory, // preserved over readings!
             IpcMessageType::SensorReadings,
             IpcMessageType::SensorReadings,
+            IpcMessageType::Diagnostic, // IPC_BUFFER_DROPPED emitted after flush with higher sequence
         ]
     );
 }

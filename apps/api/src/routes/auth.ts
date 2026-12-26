@@ -10,9 +10,15 @@ import { errorResponse, okResponse } from "../middleware/envelope.ts";
 import type { AuthRepository, UserRole } from "../repositories/authRepo.ts";
 
 function clientIp(request: Request): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "127.0.0.1"
-  );
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const xff = request.headers.get("x-forwarded-for");
+  if (xff) {
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    const last = parts[parts.length - 1];
+    if (last) return last;
+  }
+  return "127.0.0.1";
 }
 
 export function createAuthRoutes(authService: AuthService, authRepo: AuthRepository) {

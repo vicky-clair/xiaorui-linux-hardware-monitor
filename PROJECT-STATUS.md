@@ -18,8 +18,10 @@
 | Phase 6 | 研发路线图与任务拆解 | **Completed** | [docs/development/milestones.md](docs/development/milestones.md)、[development-roadmap.md](docs/development/development-roadmap.md)、[task-breakdown.md](docs/development/task-breakdown.md)（`M0`~`M2`，`TASK-001`~`008` + 隔离 `TASK-OPT-001`~`003`） |
 | Phase 7 | 代理工程规范核验 | **Completed（待门控确认）** | [AGENTS.md](AGENTS.md) 已补齐 §12 代理协作与 EGM 治理规则及文档索引（保持 < 15 KB） |
 | Phase 8 | 受控里程碑执行（`M0` → `M1` → `M2`） | **Completed** | `M0`（`TASK-001`~`003`）、`M1`（`TASK-004`~`006`）、`M2`（`TASK-007`~`008`）全部落地并通过 L0 回归验证（19 Resolved / 0 Accepted / 3 Deferred） |
-| Phase 9 | 质量保证与 QA 报告 | **Next** | `docs/qa/{test-plan,test-report,known-issues}.md` + `tests/fixtures/` 脱敏样本 |
-| Phase 10–13 | 独立代码审查 / 发布准入 / 漂移检查 / v2 规划 | **Pending** | 按门控依次推进 |
+| Phase 9 | 质量保证与 QA 报告 | **Completed** | [docs/qa/test-plan.md](docs/qa/test-plan.md)、[test-report.md](docs/qa/test-report.md)（L0 5/5 全栈 CI 通过）、[known-issues.md](docs/qa/known-issues.md)、[tests/fixtures/l3-debian13-n5095a-sanitized.json](tests/fixtures/l3-debian13-n5095a-sanitized.json) |
+| Phase 10 | 独立 15 维代码质量审查与阻塞热修 | **Completed（阻断项已清零）** | [docs/audits/code-quality-report.md](docs/audits/code-quality-report.md)；已修复 3 Critical（`CQ-C-001`~`003`）+ 7 High（`CQ-H-001`~`007`）+ 3 前端 Medium（`CQ-M-001`~`003`）并通过 L0 五栈 CI |
+| Phase 11 | 发布准入与 L3 统一无损部署 | **In Progress（正在执行推送与 L3 统一无损部署）** | [docs/release/release-checklist.md](docs/release/release-checklist.md)、[release-notes.md](docs/release/release-notes.md)、[deployment-guide.md](docs/release/deployment-guide.md) |
+| Phase 12–13 | 架构漂移检查 / v2 迭代规划 | **Pending** | 按门控依次推进 |
 
 ---
 

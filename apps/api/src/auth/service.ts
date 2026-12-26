@@ -39,7 +39,12 @@ export function parseCookies(cookieHeader: string | null): Record<string, string
     if (idx <= 0) continue;
     const k = part.slice(0, idx).trim();
     const v = part.slice(idx + 1).trim();
-    if (k) out[k] = decodeURIComponent(v);
+    if (!k) continue;
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch {
+      // 忽略畸形百分号编码 Cookie，防止触发 HTTP 500
+    }
   }
   return out;
 }

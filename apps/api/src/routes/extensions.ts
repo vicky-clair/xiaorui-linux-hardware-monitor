@@ -90,12 +90,18 @@ export function createExtensionRoutes(deps: {
       // 1. 唤醒宿主机 Rust Agent 执行一次完整实时硬件采集与 SMART/RAPL 读取
       const agentScan = await triggerAgentScan(config.agentCtrlSocketPath, 15_000);
 
-      // 2. 立即更新 1 分钟/1 小时聚合桶
+      // 2. 立即更新 1 分钟/1 小时聚合桶（向下对齐整分/整点边界避免覆盖半截桶）
       const afterMs = Date.now();
       const toNow = new Date(afterMs + 1000).toISOString();
       try {
-        aggregationRepo.aggregate1m(new Date(afterMs - 5 * 60_000).toISOString(), toNow);
-        aggregationRepo.aggregate1h(new Date(afterMs - 2 * 3_600_000).toISOString(), toNow);
+        aggregationRepo.aggregate1m(
+          new Date(Math.floor((afterMs - 5 * 60_000) / 60_000) * 60_000).toISOString(),
+          toNow,
+        );
+        aggregationRepo.aggregate1h(
+          new Date(Math.floor((afterMs - 2 * 3_600_000) / 3_600_000) * 3_600_000).toISOString(),
+          toNow,
+        );
       } catch (err) {
         console.warn(
           JSON.stringify({

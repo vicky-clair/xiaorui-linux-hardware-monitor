@@ -1,0 +1,90 @@
+{
+  "fixture_meta": {
+    "description": "Sanitized hardware telemetry snapshot derived from L3 Debian 13.6 (Intel N5095A + SATA SSD + USB HDD + Dual PCI NICs). All serial numbers, hostnames, MACs, and IPs are redacted.",
+    "captured_platform": "Debian GNU/Linux 13.6 (x86_64, kernel 6.12)",
+    "protocol_schema_version": "1.2",
+    "sanitized": true
+  },
+  "host": {
+    "host_id": "host-debian13-sanitized-01",
+    "hostname": "debian-l3-redacted",
+    "os_name": "Debian GNU/Linux",
+    "os_version": "13.6",
+    "kernel_version": "6.12.107+deb13-amd64",
+    "architecture": "x86_64",
+    "agent_version": "0.1.0",
+    "uptime_seconds": 86400
+  },
+  "devices": [
+    {
+      "device_id": "cpu-system-0",
+      "host_id": "host-debian13-sanitized-01",
+      "device_type": "cpu",
+      "vendor": "GenuineIntel",
+      "model": "Intel(R) Celeron(R) N5095A @ 2.00GHz",
+      "name": "CPU (4 cores)",
+      "identity": { "stable": true, "driver": "coretemp" },
+      "capabilities": ["utilization", "frequency", "power", "temperature"],
+      "device_status": "online"
+    },
+    {
+      "device_id": "disk-wwn-naa-5000000000000001",
+      "host_id": "host-debian13-sanitized-01",
+      "device_type": "storage",
+      "vendor": "ATA",
+      "model": "SATA SSD 256GB (Redacted)",
+      "name": "SATA SSD (sda)",
+      "identity": { "stable": true, "wwn": "naa.5000000000000001", "serial": "REDACTED-SSD-01" },
+      "capabilities": ["smart", "temperature", "capacity"],
+      "device_status": "online"
+    },
+    {
+      "device_id": "disk-wwn-t10-usb-hdd-redacted-01",
+      "host_id": "host-debian13-sanitized-01",
+      "device_type": "storage",
+      "vendor": "USB",
+      "model": "USB 3.0 HDD 1TB (Redacted)",
+      "name": "USB HDD (sdb)",
+      "identity": { "stable": true, "wwn": "t10.usb-hdd-redacted-01", "serial": "REDACTED-HDD-01" },
+      "capabilities": ["smart", "temperature", "capacity"],
+      "device_status": "standby"
+    },
+    {
+      "device_id": "net-pci-0000-02-00-0",
+      "host_id": "host-debian13-sanitized-01",
+      "device_type": "network",
+      "vendor": "Realtek",
+      "model": "PCIe GbE NIC",
+      "name": "enp2s0",
+      "identity": { "stable": true, "pci_bus_id": "0000:02:00.0", "driver": "r8169" },
+      "capabilities": ["throughput", "errors"],
+      "device_status": "online"
+    }
+  ],
+  "sample_readings": [
+    {
+      "schema_version": "1.0",
+      "host_id": "host-debian13-sanitized-01",
+      "device_id": "cpu-system-0",
+      "sensor_id": "hwmon-coretemp-coretemp-0-temp1",
+      "metric": "temperature",
+      "value": 46.0,
+      "unit": "celsius",
+      "quality": "valid",
+      "source": "hwmon",
+      "collected_at": "2026-12-26T04:00:00Z"
+    },
+    {
+      "schema_version": "1.0",
+      "host_id": "host-debian13-sanitized-01",
+      "device_id": "disk-wwn-t10-usb-hdd-redacted-01",
+      "sensor_id": "disk-wwn-t10-usb-hdd-redacted-01-smart-temp",
+      "metric": "temperature",
+      "value": null,
+      "unit": "celsius",
+      "quality": "missing",
+      "source": "smartctl",
+      "collected_at": "2026-12-26T04:00:00Z"
+    }
+  ]
+}

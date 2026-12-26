@@ -100,7 +100,7 @@ handleClient :: Socket -> IO ()
 handleClient conn =
   ( do
       mDone <- timeout clientTimeoutMicros $ do
-        rawHead <- readUntilHeaderEnd conn BS.empty
+        rawHead <- readUntilHeaderEnd conn [] 0
         case rawHead of
           Nothing -> pure ()
           Just (headerBytes, rest) -> do
@@ -120,7 +120,7 @@ handleClient conn =
                           "Payload Too Large"
                           (object ["error" .= ("PAYLOAD_TOO_LARGE" :: String)])
                       else do
-                        body <- readExact conn rest contentLen
+                        body <- readExact conn [rest] (BS.length rest) contentLen
                         routeRequest conn method path body
                   _ ->
                     sendJson conn 400 "Bad Request" (object ["error" .= ("MALFORMED_REQUEST_LINE" :: String)])
@@ -159,27 +159,28 @@ routeRequest conn method path body
   | otherwise =
       sendJson conn 404 "Not Found" (object ["error" .= ("NOT_FOUND" :: String)])
 
-readUntilHeaderEnd :: Socket -> BS.ByteString -> IO (Maybe (BS.ByteString, BS.ByteString))
-readUntilHeaderEnd conn acc
-  | BS.length acc > 65536 = pure Nothing
-  | otherwise =
-      let (before, after) = BS.breakSubstring "\r\n\r\n" acc
-       in if not (BS.null after)
-            then pure (Just (before, BS.drop 4 after))
-            else do
-              chunk <- recv conn 4096
-              if BS.null chunk
-                then pure Nothing
-                else readUntilHeaderEnd conn (acc <> chunk)
-
-readExact :: Socket -> BS.ByteString -> Int -> IO BS.ByteString
-readExact conn acc needed
-  | BS.length acc >= needed = pure (BS.take needed acc)
+readUntilHeaderEnd :: Socket -> [BS.ByteString] -> Int -> IO (Maybe (BS.ByteString, BS.ByteString))
+readUntilHeaderEnd conn chunks totalLen
+  | totalLen > 65536 = pure Nothing
   | otherwise = do
-      chunk <- recv conn (min 16384 (needed - BS.length acc))
+      let combined = BS.concat (reverse chunks)
+          (before, after) = BS.breakSubstring "\r\n\r\n" combined
+      if not (BS.null after)
+        then pure (Just (before, BS.drop 4 after))
+        else do
+          chunk <- recv conn 4096
+          if BS.null chunk
+            then pure Nothing
+            else readUntilHeaderEnd conn (chunk : chunks) (totalLen + BS.length chunk)
+
+readExact :: Socket -> [BS.ByteString] -> Int -> Int -> IO BS.ByteString
+readExact conn chunks totalLen needed
+  | totalLen >= needed = pure (BS.take needed (BS.concat (reverse chunks)))
+  | otherwise = do
+      chunk <- recv conn (min 16384 (needed - totalLen))
       if BS.null chunk
-        then pure acc
-        else readExact conn (acc <> chunk) needed
+        then pure (BS.concat (reverse chunks))
+        else readExact conn (chunk : chunks) (totalLen + BS.length chunk) needed
 
 parseContentLength :: [BS.ByteString] -> Maybe Int
 parseContentLength [] = Nothing

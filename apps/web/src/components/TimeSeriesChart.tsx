@@ -18,6 +18,15 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function formatAxisTime(ts: number): string {
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return "";
@@ -62,9 +71,9 @@ export function buildTimeSeriesOption(
           const v = row.value?.[1];
           const formatted =
             typeof v === "number" && Number.isFinite(v)
-              ? `${Number.isInteger(v) ? v : v.toFixed(2)} ${unitLabel}`
-              : noDataText;
-          return `${row.marker ?? ""}${row.seriesName ?? ""}: <b>${formatted}</b>`;
+              ? `${Number.isInteger(v) ? v : v.toFixed(2)} ${escapeHtml(unitLabel)}`
+              : escapeHtml(noDataText);
+          return `${row.marker ?? ""}${escapeHtml(row.seriesName ?? "")}: <b>${formatted}</b>`;
         });
         return `<div style="font-size:12px"><div style="margin-bottom:4px;opacity:0.8">${header}</div>${lines.join("<br/>")}</div>`;
       },
@@ -111,6 +120,7 @@ export function TimeSeriesChart({
   height?: number;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<echarts.ECharts | null>(null);
   const { themeOption } = useTheme();
   const { locale } = useI18n();
 
@@ -118,7 +128,7 @@ export function TimeSeriesChart({
     const el = containerRef.current;
     if (!el) return;
     const chart = echarts.init(el);
-    chart.setOption(buildTimeSeriesOption(series, unitLabel, themeOption.chart, locale), true);
+    chartRef.current = chart;
 
     const onResize = () => chart.resize();
     window.addEventListener("resize", onResize);
@@ -129,7 +139,15 @@ export function TimeSeriesChart({
       window.removeEventListener("resize", onResize);
       resizeObserver?.disconnect();
       chart.dispose();
+      chartRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    chartRef.current?.setOption(
+      buildTimeSeriesOption(series, unitLabel, themeOption.chart, locale),
+      true,
+    );
   }, [series, unitLabel, themeOption.chart, locale]);
 
   return <div ref={containerRef} style={{ width: "100%", height }} />;

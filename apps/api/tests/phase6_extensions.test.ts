@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { createAppRuntime } from "../src/app.ts";
+import { parseCookies } from "../src/auth/service.ts";
 import { escapeCsvCell } from "../src/routes/extensions.ts";
 import { AlertNotifier, validateWebhookUrl } from "../src/services/notifier.ts";
 
@@ -416,6 +417,50 @@ describe("Phase 6 extensions: safe CSV/JSON export & signed webhook notification
       expect(checkRes.status).toBe(200);
       expect(debounceCleared).toBe(true);
       await runtime.healthService.waitForIdle(1000);
+
+      // 5. Phase 10 CQ-H-006: malformed percent-encoded Cookie MUST NOT throw 500
+      const parsed = parseCookies("broken=%E0%A4%A; lhm_session=okval");
+      expect(parsed.lhm_session).toBe("okval");
+      const malformedRes = await runtime.app.handle(
+        new Request("http://localhost/api/v1/auth/me", {
+          headers: { cookie: "broken=%E0%A4%A" },
+        }),
+      );
+      expect(malformedRes.status).toBe(401);
+
+      // 6. Phase 10 CQ-H-002: PATCH /alert-rules/:id rejects NaN threshold or invalid severity with 400
+      await runtime.app.handle(
+        new Request("http://localhost/api/v1/alert-rules", {
+          method: "POST",
+          headers: { cookie: adminCookie, "content-type": "application/json" },
+          body: JSON.stringify({
+            rule_id: "r-patch-test",
+            metric: "temperature",
+            device_type: "cpu",
+            operator: "gte",
+            threshold: 80,
+            unit: "celsius",
+            duration_seconds: 60,
+            severity: "warning",
+          }),
+        }),
+      );
+      const badPatchSev = await runtime.app.handle(
+        new Request("http://localhost/api/v1/alert-rules/r-patch-test", {
+          method: "PATCH",
+          headers: { cookie: adminCookie, "content-type": "application/json" },
+          body: JSON.stringify({ severity: "bogus_sev" }),
+        }),
+      );
+      expect(badPatchSev.status).toBe(400);
+      const badPatchNan = await runtime.app.handle(
+        new Request("http://localhost/api/v1/alert-rules/r-patch-test", {
+          method: "PATCH",
+          headers: { cookie: adminCookie, "content-type": "application/json" },
+          body: JSON.stringify({ threshold: "not-a-number" }),
+        }),
+      );
+      expect(badPatchNan.status).toBe(400);
     } finally {
       runtime.close();
     }

@@ -172,14 +172,40 @@ export function createAlertRoutes(deps: {
         return errorResponse("FORBIDDEN", "Administrator role required");
       }
       const b = (body ?? {}) as Record<string, unknown>;
-      const updated = alertRepo.updateRule(params.id, {
-        ...(b.threshold !== undefined ? { threshold: Number(b.threshold) } : {}),
-        ...(b.duration_seconds !== undefined
-          ? { duration_seconds: Number(b.duration_seconds) }
-          : {}),
-        ...(b.severity !== undefined ? { severity: String(b.severity) as Severity } : {}),
-        ...(b.enabled !== undefined ? { enabled: Boolean(b.enabled) } : {}),
-      });
+      const patch: {
+        threshold?: number;
+        duration_seconds?: number;
+        severity?: Severity;
+        enabled?: boolean;
+      } = {};
+      if (b.threshold !== undefined) {
+        const th = Number(b.threshold);
+        if (!Number.isFinite(th)) {
+          set.status = 400;
+          return errorResponse("INVALID_INPUT", "threshold must be a finite number");
+        }
+        patch.threshold = th;
+      }
+      if (b.duration_seconds !== undefined) {
+        const dur = Number(b.duration_seconds);
+        if (!Number.isFinite(dur) || dur < 0) {
+          set.status = 400;
+          return errorResponse("INVALID_INPUT", "duration_seconds must be a non-negative number");
+        }
+        patch.duration_seconds = Math.floor(dur);
+      }
+      if (b.severity !== undefined) {
+        const sev = String(b.severity) as Severity;
+        if (!VALID_SEV.has(sev)) {
+          set.status = 400;
+          return errorResponse("INVALID_INPUT", `Unsupported severity: ${sev}`);
+        }
+        patch.severity = sev;
+      }
+      if (b.enabled !== undefined) {
+        patch.enabled = Boolean(b.enabled);
+      }
+      const updated = alertRepo.updateRule(params.id, patch);
       if (!updated) {
         set.status = 404;
         return errorResponse("NOT_FOUND", `Alert rule '${params.id}' not found`);

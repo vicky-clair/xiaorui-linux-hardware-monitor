@@ -16,6 +16,8 @@ services:
       LHM_HTTPS_PORT: "${LHM_HTTPS_PORT:-18443}"
     ports:
       - "${LHM_HTTPS_PORT:-18443}:8443"
+    tmpfs:
+      - /etc/nginx/conf.d:size=4m,uid=101,gid=101,mode=0755
     volumes:
       - ../nginx/https.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./certs:/etc/nginx/certs:ro

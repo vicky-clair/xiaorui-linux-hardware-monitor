@@ -208,7 +208,10 @@ export function App() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const onHashChange = () => setPageState(parsePageFromHash(window.location.hash));
+    const onHashChange = () => {
+      if (window.location.hash === "#main-content") return;
+      setPageState(parsePageFromHash(window.location.hash));
+    };
     window.addEventListener("hashchange", onHashChange);
     window.addEventListener("popstate", onHashChange);
     return () => {
@@ -291,7 +294,14 @@ export function App() {
 
   return (
     <div className="layout">
-      <a className="skip-link" href="#main-content">
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main-content")?.focus();
+        }}
+      >
         {t("shell.skipToContent")}
       </a>
 
@@ -407,7 +417,7 @@ export function App() {
           </div>
         </header>
 
-        <main id="main-content" className="content">
+        <main id="main-content" tabIndex={-1} className="content">
           <GlobalAlertBanner alerts={alerts} analysis={analysis} onNavigate={navigate} />
 
           {page === "overview" && (

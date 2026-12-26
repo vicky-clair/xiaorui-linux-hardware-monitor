@@ -211,16 +211,7 @@ impl IpcClient {
             return Err(IpcError::HandshakeRejected(reason));
         }
 
-        // If any buffered messages were dropped while offline, emit drop diagnostic first.
-        let drop_seq = self.next_sequence();
-        if let Some(drop_msg) =
-            self.buffer
-                .take_drop_diagnostic(&self.host_id, &self.agent_instance_id, drop_seq)
-        {
-            send_ipc_message(stream, &drop_msg, self.cfg.io_timeout).await?;
-            let _ = recv_ipc_message(stream, &mut decoder, self.cfg.io_timeout).await?;
-        }
-
+        // 先按原序号顺序 flush 缓冲队列中全部既有消息，避免先发高序号诊断导致 API 游标越界丢弃旧缓冲
         let mut flushed = 0usize;
         while let Some(msg) = self.buffer.peek_front().cloned() {
             send_ipc_message(stream, &msg, self.cfg.io_timeout).await?;
@@ -236,8 +227,24 @@ impl IpcClient {
                 .get("acked_sequence")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0);
+            if acked < msg.sequence {
+                return Err(IpcError::UnexpectedReply(format!(
+                    "server acked_sequence ({acked}) < sent sequence ({})",
+                    msg.sequence
+                )));
+            }
             self.buffer.ack_up_to(acked);
             flushed += 1;
+        }
+
+        // 缓冲队列全部确认后，再以最新单调递增序号发送离线淘汰诊断（确保序号严格递增不倒挂）
+        let drop_seq = self.next_sequence();
+        if let Some(drop_msg) =
+            self.buffer
+                .take_drop_diagnostic(&self.host_id, &self.agent_instance_id, drop_seq)
+        {
+            send_ipc_message(stream, &drop_msg, self.cfg.io_timeout).await?;
+            let _ = recv_ipc_message(stream, &mut decoder, self.cfg.io_timeout).await?;
         }
         Ok(flushed)
     }

@@ -1009,12 +1009,16 @@ select:disabled {
     width: min(280px, 84vw);
     z-index: 40;
     transform: translateX(-100%);
+    visibility: hidden;
     box-shadow: var(--shadow-md);
-    transition: transform var(--duration-normal) var(--ease-out);
+    transition:
+      transform var(--duration-normal) var(--ease-out),
+      visibility var(--duration-normal) ease;
   }
 
   .sidebar.drawer-open {
     transform: translateX(0);
+    visibility: visible;
   }
 
   .drawer-backdrop {

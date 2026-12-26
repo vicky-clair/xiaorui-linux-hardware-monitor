@@ -48,7 +48,8 @@ let ingestDebounce: ReturnType<typeof setTimeout> | null = null;
 
 const runAggregationAndAnalysis = (allowPrune: boolean) => {
   const now = Date.now();
-  const from1m = new Date(now - 5 * 60_000).toISOString();
+  // 向下对齐到整分/整点边界，避免 ON CONFLICT DO UPDATE 用半截窗口覆盖历史聚合桶
+  const from1m = new Date(Math.floor((now - 5 * 60_000) / 60_000) * 60_000).toISOString();
   const toNow = new Date(now + 1000).toISOString();
   try {
     // M-3：检测心跳超时的主机并仅将其 online 设备降级为 offline（不触碰 standby 硬盘，兼容 12 小时模式）
@@ -67,7 +68,7 @@ const runAggregationAndAnalysis = (allowPrune: boolean) => {
     }
 
     runtime.aggregationRepo.aggregate1m(from1m, toNow);
-    const from1h = new Date(now - 2 * 3_600_000).toISOString();
+    const from1h = new Date(Math.floor((now - 2 * 3_600_000) / 3_600_000) * 3_600_000).toISOString();
     runtime.aggregationRepo.aggregate1h(from1h, toNow);
 
     if (allowPrune && now - lastPruneAtMs >= 3_600_000) {
