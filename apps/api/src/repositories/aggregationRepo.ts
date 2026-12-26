@@ -179,6 +179,21 @@ export class AggregationRepository {
       auditCutoff,
     );
 
+    const totalDeleted =
+      rawDeleted +
+      agg1mDeleted +
+      agg1hDeleted +
+      smartDeleted +
+      analysisDeleted +
+      eventsDeleted +
+      auditDeleted;
+
+    // 清理后执行有界增量页回收与被动 WAL 检查点，防止长期运行磁盘空间只增不减
+    if (totalDeleted > 0) {
+      this.handle.sqlite.exec("PRAGMA incremental_vacuum(200);");
+      this.handle.sqlite.exec("PRAGMA wal_checkpoint(PASSIVE);");
+    }
+
     return {
       rawDeleted,
       agg1mDeleted,

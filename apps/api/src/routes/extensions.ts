@@ -49,6 +49,7 @@ export function createExtensionRoutes(deps: {
   alertRepo: AlertRepository;
   healthService: HealthAnalysisService;
   notifier: AlertNotifier;
+  onManualCheckComplete?: () => void;
 }) {
   const {
     config,
@@ -59,6 +60,7 @@ export function createExtensionRoutes(deps: {
     alertRepo,
     healthService,
     notifier,
+    onManualCheckComplete,
   } = deps;
   let lastManualCheckMs = 0;
 
@@ -105,8 +107,9 @@ export function createExtensionRoutes(deps: {
         );
       }
 
-      // 3. 调用 Haskell 健康引擎完成全局评估与告警状态推进
+      // 3. 调用 Haskell 健康引擎完成全局评估与告警状态推进，并取消待触发的入库防抖避免双重计算
       const outcome = await healthService.runCycle();
+      onManualCheckComplete?.();
       const latest = alertRepo.listLatestAnalysis(100);
       const severityCounts = { normal: 0, warning: 0, critical: 0, unknown: 0 };
       for (const r of latest) {

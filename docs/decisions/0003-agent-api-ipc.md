@@ -54,3 +54,9 @@ Rust Agent 原生运行于宿主机，Bun API 运行于 Docker 容器（或本�
 
 - 阶段 0：跨语言编解码与分帧单元测试（含粘包、半包、超长帧拒绝、重启新 `agent_instance_id`）。
 - 阶段 1/2：L3 主机上 Rust Agent 与 Bun API 通过真实 Unix Socket 联调，验证 API 重启后的重连、补发与去重。
+
+## 修订记录（2026-12-26 — 12 小时超低功耗模式与服务端连接治理）
+
+- **12 小时低功耗模式连接与心跳语义**：当宿主机 Agent 以超低功耗模式（`--interval 43200`）运行时，API 侧连接空闲超时与主机失联阈值由 `LHM_STALE_AFTER_SECONDS`（默认 `46800s` = 13 小时）参数化控制，不再硬编码 30 秒断线；高频模式下将 `LHM_STALE_AFTER_SECONDS` 设为 `60` 即恢复短周期断线语义。
+- **服务端保护**：`apps/api/src/ipc/unixServer.ts` 实施最大并发连接上限（默认 `4`）、参数化空闲连接回收与写背压保护。
+- **按需巡检控制口**：阶段 6 引入同目录 `agent-ctrl.sock`（`SCAN\n` 单行指令）用于零轮询按需即时巡检；v1 保持现有双 Socket 稳定运行，未来 v2 可按 `TASK-OPT-001` 评估收敛至 `ipc.sock` 双向 JSON 控制帧。

@@ -28,6 +28,14 @@ const WEBHOOK_SECRET_KEY = "notification_webhook_secret";
 export interface WebhookValidationOptions {
   /** 仅用于本地自动化测试放行 127.0.0.1 接收器；生产环境恒为 false */
   allowLoopback?: boolean;
+  /** 投递失败最大有界重试次数（默认 2 次，即最多尝试 3 次，严守禁止无限重试红线） */
+  maxRetries?: number;
+  /** 指数退避基础等待毫秒数（默认 500ms，测试可覆写为更短值） */
+  retryDelayMs?: number;
+  /** 单批告警推送总耗时预算（毫秒，默认 15000ms） */
+  dispatchBudgetMs?: number;
+  /** 最终投递失败后的持久化诊断回调（由 app.ts 限频写入 health_events） */
+  onDeliveryFailure?: (transition: AlertTransitionRecord, error: string) => void;
 }
 
 /** 校验单个 IP 字符串是否落入禁止访问的回环、云元数据、链路本地或组播网段（局域网 RFC1918 合法放行以便自托管告警推送） */
@@ -243,13 +251,40 @@ export class AlertNotifier {
     const cfg = this.getPublicConfig();
     if (!cfg.webhook_enabled || !cfg.webhook_url) return;
 
+    const maxRetries = Math.min(Math.max(this.options.maxRetries ?? 2, 0), 3);
+    const baseDelayMs = Math.max(this.options.retryDelayMs ?? 500, 1);
+    const budgetMs = Math.max(this.options.dispatchBudgetMs ?? 15_000, 1000);
+    const startedAt = Date.now();
+
     for (const tr of transitions) {
-      const result = await this.sendPayload({
-        event: "alert_transition",
-        timestamp: new Date().toISOString(),
-        transition: tr,
-      });
+      let result: WebhookDeliveryResult = {
+        delivered: false,
+        status: null,
+        error: "Webhook dispatch budget exhausted",
+      };
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        if (attempt > 0) {
+          if (Date.now() - startedAt >= budgetMs) {
+            result = {
+              delivered: false,
+              status: null,
+              error: `Webhook dispatch budget exhausted after ${attempt} attempts`,
+            };
+            break;
+          }
+          await Bun.sleep(baseDelayMs * Math.pow(2, attempt - 1));
+        }
+        result = await this.sendPayload({
+          event: "alert_transition",
+          timestamp: new Date().toISOString(),
+          transition: tr,
+        });
+        if (result.delivered) break;
+      }
+
       if (!result.delivered) {
+        const errMsg = result.error ?? "Webhook delivery failed";
         console.warn(
           JSON.stringify({
             timestamp: new Date().toISOString(),
@@ -257,9 +292,10 @@ export class AlertNotifier {
             level: "WARN",
             error_code: "WEBHOOK_DELIVERY_FAILED",
             device_id: tr.device_id,
-            message: result.error ?? "Webhook delivery failed",
+            message: errMsg,
           }),
         );
+        this.options.onDeliveryFailure?.(tr, errMsg);
       }
     }
   }

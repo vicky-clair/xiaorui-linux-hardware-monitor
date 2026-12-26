@@ -132,7 +132,7 @@ tests/             integration/、fixtures/、hardware-simulation/、protocol/
 | ---- | ---- |
 | 开发者完整指南 | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
 | 当前阶段与验收 | [docs/status.md](docs/status.md) |
-| 总体架构 / 版本矩阵 | [docs/architecture/overview.md](docs/architecture/overview.md)、[versions.md](docs/architecture/versions.md) |
+| 总体架构 / 版本矩阵 | [docs/architecture/system-architecture.md](docs/architecture/system-architecture.md)、[overview.md](docs/architecture/overview.md)、[versions.md](docs/architecture/versions.md) |
 | 健康分析引擎 | [docs/architecture/health-engine.md](docs/architecture/health-engine.md) |
 | 硬件范围与采集器 | [docs/collectors/hardware-scope.md](docs/collectors/hardware-scope.md) |
 | 数据协议与 IPC | [docs/protocol/data-model.md](docs/protocol/data-model.md) |
@@ -145,6 +145,7 @@ tests/             integration/、fixtures/、hardware-simulation/、protocol/
 | 开发环境 | [docs/development/environment.md](docs/development/environment.md) |
 | 阶段、Git、性能目标 | [docs/development/workflow.md](docs/development/workflow.md) |
 | 架构决策 | [docs/decisions/README.md](docs/decisions/README.md) |
+| EGM 治理总控与路线图 | [PROJECT-STATUS.md](PROJECT-STATUS.md)、[docs/SITEMAP.md](docs/SITEMAP.md)、[docs/requirements/](docs/requirements/requirements-analysis.md)、[docs/research/](docs/research/technical-risks.md)、[docs/audits/](docs/audits/review-resolution.md)、[docs/development/task-breakdown.md](docs/development/task-breakdown.md) |
 
 ## 10. 开发流程
 
@@ -164,6 +165,12 @@ tests/             integration/、fixtures/、hardware-simulation/、protocol/
 6. **下一步**：符合当前阶段的后续任务。
 
 不得把未执行的测试写成已通过。
+
+## 12. 代理协作与 EGM 治理规则
+
+- **主编码代理**：负责受控里程碑实现、自动化测试与文档同步；执行测试时强制设置 `CI=true`（防止交互式 watch 挂起）；仅执行经项目所有者批准的里程碑任务（如 `M0` 完成后必须验证并暂停，获批后再进入 `M1`），严禁擅自实现 `TASK-OPT-*` 或未批准 ADR。
+- **独立只读审查代理（Goldfish）**：在架构审查（Phase 4）与代码质量审查（Phase 10）阶段，必须使用全新上下文、严格只读的子代理（`egm-design` / `egm-codebase-details` / `egm-zoom-out` / `egm-comprehension`）并行交叉核验，审查期零代码修改。
+- **状态诚实原则**：计划中的代码修复在未落地并实测通过前只能标为 `Accepted`，禁止提前标为 `Resolved`；不得在未获授权前执行 `git commit`、`git push`、大版本依赖升级或生产数据清理。
 
 ## UI/UX Design Requirements
 

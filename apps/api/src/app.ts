@@ -35,6 +35,7 @@ export interface AppRuntime {
   notifier: AlertNotifier;
   ipcProcessor: IpcProcessor;
   hub: RealtimeHub;
+  setOnManualCheckComplete: (cb: (() => void) | null) => void;
   close: () => void;
 }
 
@@ -48,6 +49,7 @@ function buildElysiaApp(deps: {
   notifier: AlertNotifier;
   telemetryRepo: TelemetryRepository;
   hub: RealtimeHub;
+  onManualCheckComplete: () => void;
 }) {
   return new Elysia()
     .onError(({ code, error, set }) => {
@@ -82,8 +84,33 @@ export function createAppRuntime(overrides?: Partial<ApiConfig>): AppRuntime {
   const alertRepo = new AlertRepository(dbHandle);
   const authRepo = new AuthRepository(dbHandle);
   const authService = new AuthService(authRepo, config);
+  const lastWebhookFailByDevice = new Map<string, number>();
   const notifier = new AlertNotifier(authRepo, {
     allowLoopback: Boolean(config.allowLoopbackWebhook),
+    onDeliveryFailure: (tr, error) => {
+      const nowMs = Date.now();
+      const key = `${tr.host_id}:${tr.device_id}`;
+      const prev = lastWebhookFailByDevice.get(key) ?? 0;
+      if (nowMs - prev < 5 * 60_000) return; // 同一设备 5 分钟内限频去重，防止故障刷屏
+      lastWebhookFailByDevice.set(key, nowMs);
+      try {
+        telemetryRepo.insertDiagnostic({
+          diagnostic_id: `diag-${crypto.randomUUID()}`,
+          host_id: tr.host_id,
+          device_id: tr.device_id,
+          collector_name: "notifier",
+          level: "warn",
+          error_code: "WEBHOOK_DELIVERY_FAILED",
+          source: "lhm-api",
+          message: `Webhook notification delivery failed after bounded retries: ${error}`,
+          remediation: "Verify webhook URL reachability, response status, and network policy in Settings",
+          occurred_at: new Date(nowMs).toISOString(),
+          details: { rule_id: tr.rule_id, transition: tr.transition },
+        });
+      } catch {
+        // ignore diagnostic write failure during shutdown
+      }
+    },
   });
   const hub = new RealtimeHub();
   const ipcProcessor = new IpcProcessor(telemetryRepo, hub);
@@ -95,6 +122,8 @@ export function createAppRuntime(overrides?: Partial<ApiConfig>): AppRuntime {
     notifier,
   );
 
+  let manualCheckCb: (() => void) | null = null;
+
   const app = buildElysiaApp({
     config,
     authService,
@@ -105,6 +134,7 @@ export function createAppRuntime(overrides?: Partial<ApiConfig>): AppRuntime {
     notifier,
     telemetryRepo,
     hub,
+    onManualCheckComplete: () => manualCheckCb?.(),
   });
 
   return {
@@ -120,6 +150,9 @@ export function createAppRuntime(overrides?: Partial<ApiConfig>): AppRuntime {
     notifier,
     ipcProcessor,
     hub,
+    setOnManualCheckComplete: (cb) => {
+      manualCheckCb = cb;
+    },
     close: () => dbHandle.close(),
   };
 }

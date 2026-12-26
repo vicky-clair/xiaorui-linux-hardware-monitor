@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { createAppRuntime } from "../src/app.ts";
 import { escapeCsvCell } from "../src/routes/extensions.ts";
-import { validateWebhookUrl } from "../src/services/notifier.ts";
+import { AlertNotifier, validateWebhookUrl } from "../src/services/notifier.ts";
 
 async function bootstrapAndLogin(runtime: ReturnType<typeof createAppRuntime>) {
   const token = runtime.authService.getBootstrapTokenIfNeeded()!;
@@ -401,7 +401,118 @@ describe("Phase 6 extensions: safe CSV/JSON export & signed webhook notification
         new Request("http://localhost/api/v1/auth/me", { headers: { cookie: viewerCookie } }),
       );
       expect(meAfter.status).toBe(401);
+
+      // 4. M1 TASK-006: manual global health check invokes debounce-cancel callback & waitForIdle resolves
+      let debounceCleared = false;
+      runtime.setOnManualCheckComplete(() => {
+        debounceCleared = true;
+      });
+      const checkRes = await runtime.app.handle(
+        new Request("http://localhost/api/v1/system/check", {
+          method: "POST",
+          headers: { cookie: adminCookie },
+        }),
+      );
+      expect(checkRes.status).toBe(200);
+      expect(debounceCleared).toBe(true);
+      await runtime.healthService.waitForIdle(1000);
     } finally {
+      runtime.close();
+    }
+  });
+
+  test("M2 TASK-007: webhook dispatch performs bounded retries (max 2) and persists WEBHOOK_DELIVERY_FAILED diagnostic on final failure", async () => {
+    let transientCalls = 0;
+    const flakyServer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        transientCalls += 1;
+        return new Response(transientCalls < 3 ? "busy" : "ok", {
+          status: transientCalls < 3 ? 503 : 200,
+        });
+      },
+    });
+
+    let failCalls = 0;
+    const deadServer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        failCalls += 1;
+        return new Response("down", { status: 500 });
+      },
+    });
+
+    const runtime = createAppRuntime({ dbPath: ":memory:", allowLoopbackWebhook: true });
+    try {
+      runtime.telemetryRepo.upsertHost({
+        host_id: "host-wh-1",
+        hostname: "debian-wh",
+        os_name: "Debian",
+        os_version: "13",
+        kernel_version: "6.12",
+        architecture: "x86_64",
+        agent_version: "0.1.0",
+      });
+
+      const sampleTransition = {
+        state_key: "host-wh-1:cpu-0:cpu-hot",
+        host_id: "host-wh-1",
+        device_id: "cpu-0",
+        rule_id: "cpu-hot",
+        transition: "trigger" as const,
+        severity: "warning" as const,
+        summary: "CPU hot",
+        metric: "temperature",
+        observed_value: 85,
+        threshold: 80,
+        threshold_source: "generic_default" as const,
+      };
+
+      const failures: string[] = [];
+      const fastNotifier = new AlertNotifier(runtime.authRepo, {
+        allowLoopback: true,
+        maxRetries: 2,
+        retryDelayMs: 5,
+        onDeliveryFailure: (tr, err) => {
+          failures.push(`${tr.device_id}:${err}`);
+          runtime.telemetryRepo.insertDiagnostic({
+            diagnostic_id: `diag-${crypto.randomUUID()}`,
+            host_id: tr.host_id,
+            device_id: tr.device_id,
+            collector_name: "notifier",
+            level: "warn",
+            error_code: "WEBHOOK_DELIVERY_FAILED",
+            source: "lhm-api",
+            message: err,
+            occurred_at: new Date().toISOString(),
+          });
+        },
+      });
+
+      // Case 1: 503 x2 then 200 -> succeeds on 3rd attempt with 0 failure diagnostics
+      fastNotifier.saveConfig(
+        { webhook_enabled: true, webhook_url: `http://127.0.0.1:${flakyServer.port}/hook` },
+        "admin",
+      );
+      await fastNotifier.dispatchTransitions([sampleTransition]);
+      expect(transientCalls).toBe(3);
+      expect(failures.length).toBe(0);
+
+      // Case 2: always 500 -> stops after 3 attempts (1 + 2 retries) and records WEBHOOK_DELIVERY_FAILED
+      fastNotifier.saveConfig(
+        { webhook_enabled: true, webhook_url: `http://127.0.0.1:${deadServer.port}/hook` },
+        "admin",
+      );
+      await fastNotifier.dispatchTransitions([sampleTransition]);
+      expect(failCalls).toBe(3);
+      expect(failures.length).toBe(1);
+      const diags = runtime.telemetryRepo.listDiagnostics(10);
+      expect(diags.some((d) => d.errorCode === "WEBHOOK_DELIVERY_FAILED")).toBe(true);
+    } finally {
+      flakyServer.stop(true);
+      deadServer.stop(true);
       runtime.close();
     }
   });

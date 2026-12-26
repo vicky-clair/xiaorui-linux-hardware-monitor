@@ -38,16 +38,20 @@
 - **systemd tmpfiles**：socket 目录由 `RuntimeDirectory=` 或 tmpfiles.d 创建，并在文档中说明权限。
 - **SQLite 卷**：数据库放在本地卷（不得放在网络文件系统上，WAL 模式不支持）。
 
-## 5. 未决设计（必须通过 ADR 确定，未确定前不得自行实现）
+## 5. 架构决策状态（ADR 映射，完整规格见 [system-architecture.md](system-architecture.md)）
 
-| 问题 | ADR |
-| ---- | --- |
-| Socket 归属与连接方向（谁 listen，谁 connect）、分帧、心跳、缓冲重放 | 0003 |
-| Bun ↔ Haskell 通信方式与状态机持久化 | 0004 |
-| 协议类型生成方式 | 0005 |
-| Agent 权限模型 | 0006 |
-| 告警判定与告警生命周期的边界 | 0007 |
-| 多主机传输（Unix Socket 无法跨主机） | 0010 |
+| 问题 | ADR | 当前状态 |
+| ---- | --- | -------- |
+| 版本矩阵锁定 | [0001](../decisions/0001-version-matrix.md) | **accepted** |
+| 开发与 L0–L3 验证环境 | [0002](../decisions/0002-dev-and-verification-env.md) | **accepted** |
+| Socket 归属与连接方向、分帧、心跳、缓冲重放 | [0003](../decisions/0003-agent-api-ipc.md) | **accepted** |
+| Bun ↔ Haskell 通信方式与状态机持久化 | [0004](../decisions/0004-bun-haskell-interface.md) | **accepted** |
+| 协议单一事实来源 | [0005](../decisions/0005-protocol-single-source-of-truth.md) | **accepted** |
+| Agent 权限模型 | [0006](../decisions/0006-agent-permission-model.md) | **accepted** |
+| 告警判定与告警生命周期的边界 | [0007](../decisions/0007-alert-responsibility-boundary.md) | **accepted** |
+| Rust Crate 划分 | [0008](../decisions/0008-rust-crate-layout.md) | **accepted** |
+| 局域网部署与可选 HTTPS 方案 | [0009](../decisions/0009-lan-deployment-and-https.md) | **accepted** |
+| 多主机传输与 IPMI/Redfish 扩展 | [0010](../decisions/0010-multi-host-and-oob-hardware.md) | **proposed（未实现，延后至 v2）** |
 
 ## 6. 范围说明
 

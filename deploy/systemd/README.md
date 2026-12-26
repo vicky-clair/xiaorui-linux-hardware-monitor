@@ -12,7 +12,7 @@ sudo useradd --system --gid lhm-ipc --no-create-home --shell /usr/sbin/nologin l
 sudo usermod -aG video,render lhm-agent
 ```
 
-记下 `lhm-ipc` 的 GID（`getent group lhm-ipc`），在 `deploy/docker/.env` 中设置 `LHM_IPC_GID=<该GID>`，使非 root API 容器与原生 Agent 可通过 `0750` 目录内的 `0660` Unix Socket 通信。
+记下 `lhm-ipc` 的 GID（`getent group lhm-ipc`），在 `deploy/docker/.env` 中设置 `LHM_GID=<该GID>`（同时将 `LHM_UID` 设为对应非 root 用户 UID），使非 root API 容器与原生 Agent 可通过 `0770` 目录内的 `0660` Unix Socket 通信。
 
 ## 2. 安装构建产物与单元文件
 

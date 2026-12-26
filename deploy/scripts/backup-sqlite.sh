@@ -20,15 +20,26 @@ HOST_OUT="${ABS_BACKUP_DIR}/${BACKUP_FILE}"
 
 echo "[backup] Starting online SQLite backup (${TIMESTAMP})..."
 
+CHECK_RES=""
+
 if [[ -n "${CONTAINER}" ]]; then
   CONTAINER_TMP="/tmp/${BACKUP_FILE}"
-  docker exec "${CONTAINER}" bun -e "
+  CHECK_RES="$(docker exec "${CONTAINER}" bun -e "
     import { Database } from 'bun:sqlite';
     const db = new Database(process.argv[1], { readonly: true });
     db.exec('PRAGMA busy_timeout = 5000;');
     db.exec('VACUUM INTO ' + JSON.stringify(process.argv[2]));
     db.close();
-  " "${DB_PATH}" "${CONTAINER_TMP}"
+    const verify = new Database(process.argv[2], { readonly: true });
+    const row = verify.query('PRAGMA integrity_check;').get();
+    verify.close();
+    console.log(row && row.integrity_check ? row.integrity_check : 'error');
+  " "${DB_PATH}" "${CONTAINER_TMP}")"
+  if [[ "${CHECK_RES}" != "ok" ]]; then
+    docker exec "${CONTAINER}" rm -f "${CONTAINER_TMP}" || true
+    echo "[backup] ERROR: In-container backup integrity check failed: ${CHECK_RES}" >&2
+    exit 1
+  fi
   docker cp "${CONTAINER}:${CONTAINER_TMP}" "${HOST_OUT}"
   docker exec "${CONTAINER}" rm -f "${CONTAINER_TMP}"
 elif command -v sqlite3 >/dev/null 2>&1; then
@@ -55,22 +66,34 @@ else
   exit 1
 fi
 
-# Verify backup integrity immediately
-if command -v python3 >/dev/null 2>&1; then
-  CHECK_RES="$(python3 -c "
+# Verify backup integrity immediately (fail-closed: never silently skip verification)
+if [[ -z "${CHECK_RES}" ]]; then
+  if command -v sqlite3 >/dev/null 2>&1; then
+    CHECK_RES="$(sqlite3 "${HOST_OUT}" "PRAGMA integrity_check;")"
+  elif command -v bun >/dev/null 2>&1; then
+    CHECK_RES="$(bun -e "
+      import { Database } from 'bun:sqlite';
+      const db = new Database(process.argv[1], { readonly: true });
+      const row = db.query('PRAGMA integrity_check;').get();
+      db.close();
+      console.log(row && row.integrity_check ? row.integrity_check : 'error');
+    " "${HOST_OUT}")"
+  elif command -v python3 >/dev/null 2>&1; then
+    CHECK_RES="$(python3 -c "
 import sqlite3, sys
 conn = sqlite3.connect(sys.argv[1])
 res = conn.execute('PRAGMA integrity_check;').fetchone()[0]
 conn.close()
 print(res)
 " "${HOST_OUT}")"
-elif command -v sqlite3 >/dev/null 2>&1; then
-  CHECK_RES="$(sqlite3 "${HOST_OUT}" "PRAGMA integrity_check;")"
-else
-  CHECK_RES="skipped"
+  else
+    echo "[backup] ERROR: No sqlite3/bun/python3 available to verify backup integrity (fail-closed)." >&2
+    rm -f "${HOST_OUT}"
+    exit 1
+  fi
 fi
 
-if [[ "${CHECK_RES}" != "ok" && "${CHECK_RES}" != "skipped" ]]; then
+if [[ "${CHECK_RES}" != "ok" ]]; then
   echo "[backup] ERROR: Backup integrity check failed: ${CHECK_RES}" >&2
   rm -f "${HOST_OUT}"
   exit 1

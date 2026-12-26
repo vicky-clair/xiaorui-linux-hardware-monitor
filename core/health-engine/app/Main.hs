@@ -8,6 +8,7 @@
 module Main (main) where
 
 import Control.Concurrent (forkIO)
+import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (SomeException, bracket, catch, finally)
 import Control.Monad (forever, void)
 import Data.Aeson (ToJSON, eitherDecode, encode, object, (.=))
@@ -38,10 +39,17 @@ import Network.Socket
 import Network.Socket.ByteString (recv, sendAll)
 import System.Environment (lookupEnv)
 import System.IO (hFlush, stderr)
+import System.Timeout (timeout)
 import Text.Read (readMaybe)
 
 maxBodyBytes :: Int
 maxBodyBytes = 4 * 1024 * 1024 -- 4 MiB hard cap
+
+maxConcurrentConnections :: Int
+maxConcurrentConnections = 8
+
+clientTimeoutMicros :: Int
+clientTimeoutMicros = 5 * 1000 * 1000 -- 5s read/process timeout
 
 main :: IO ()
 main = withSocketsDo $ do
@@ -69,39 +77,58 @@ main = withSocketsDo $ do
             , "message" .= ("Listening on http://" <> bindHost <> ":" <> portStr)
             ]
     hFlush stderr
+    sem <- newQSem maxConcurrentConnections
     forever $ do
       (conn, _) <- accept sock
-      void $ forkIO (handleClient conn `finally` close conn)
+      waitQSem sem
+      void $ forkIO (handleClient conn `finally` (close conn `finally` signalQSem sem))
+
+logWarn :: String -> String -> IO ()
+logWarn code msg = do
+  BSC.hPutStrLn stderr $
+    LBS.toStrict $
+      encode $
+        object
+          [ "component" .= ("lhm-health-engine" :: String)
+          , "level" .= ("WARN" :: String)
+          , "error_code" .= code
+          , "message" .= msg
+          ]
+  hFlush stderr
 
 handleClient :: Socket -> IO ()
 handleClient conn =
   ( do
-      rawHead <- readUntilHeaderEnd conn BS.empty
-      case rawHead of
-        Nothing -> pure ()
-        Just (headerBytes, rest) -> do
-          let headerLines = BSC.lines (BSC.filter (/= '\r') headerBytes)
-          case headerLines of
-            [] -> sendJson conn 400 "Bad Request" (object ["error" .= ("EMPTY_REQUEST" :: String)])
-            (reqLine : hdrs) -> do
-              let parts = BSC.words reqLine
-              case parts of
-                (method : path : _) -> do
-                  let contentLen = fromMaybe 0 (parseContentLength hdrs)
-                  if contentLen < 0 || contentLen > maxBodyBytes
-                    then
-                      sendJson
-                        conn
-                        413
-                        "Payload Too Large"
-                        (object ["error" .= ("PAYLOAD_TOO_LARGE" :: String)])
-                    else do
-                      body <- readExact conn rest contentLen
-                      routeRequest conn method path body
-                _ ->
-                  sendJson conn 400 "Bad Request" (object ["error" .= ("MALFORMED_REQUEST_LINE" :: String)])
+      mDone <- timeout clientTimeoutMicros $ do
+        rawHead <- readUntilHeaderEnd conn BS.empty
+        case rawHead of
+          Nothing -> pure ()
+          Just (headerBytes, rest) -> do
+            let headerLines = BSC.lines (BSC.filter (/= '\r') headerBytes)
+            case headerLines of
+              [] -> sendJson conn 400 "Bad Request" (object ["error" .= ("EMPTY_REQUEST" :: String)])
+              (reqLine : hdrs) -> do
+                let parts = BSC.words reqLine
+                case parts of
+                  (method : path : _) -> do
+                    let contentLen = fromMaybe 0 (parseContentLength hdrs)
+                    if contentLen < 0 || contentLen > maxBodyBytes
+                      then
+                        sendJson
+                          conn
+                          413
+                          "Payload Too Large"
+                          (object ["error" .= ("PAYLOAD_TOO_LARGE" :: String)])
+                      else do
+                        body <- readExact conn rest contentLen
+                        routeRequest conn method path body
+                  _ ->
+                    sendJson conn 400 "Bad Request" (object ["error" .= ("MALFORMED_REQUEST_LINE" :: String)])
+      case mDone of
+        Nothing -> logWarn "CLIENT_TIMEOUT" "Health engine client connection timed out after 5s"
+        Just () -> pure ()
   )
-    `catch` (\(_ :: SomeException) -> pure ())
+    `catch` (\(e :: SomeException) -> logWarn "CLIENT_HANDLER_ERROR" (show e))
 
 routeRequest :: Socket -> BS.ByteString -> BS.ByteString -> BS.ByteString -> IO ()
 routeRequest conn method path body

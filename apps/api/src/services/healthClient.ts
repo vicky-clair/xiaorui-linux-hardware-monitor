@@ -1,7 +1,8 @@
 /**
  * Haskell 无状态健康分析引擎 HTTP 客户端（ADR-0004）。
- * 组装设备/传感器最新读数、15 分钟历史窗口、告警规则与上一轮状态快照发送至 POST /v1/analyze；
- * 若引擎超时或不可达，严格降级为 severity="unknown"、score=null 并写入 HEALTH_ENGINE_UNAVAILABLE 诊断，绝不伪造正常。
+ * - 解耦“传感器最新读数”与“历史趋势窗口”（兼容 12 小时超低功耗模式，不再被 15 分钟窗口误截断）；
+ * - 内置单飞互斥锁（防止并发分析造成 alert_states 读写竞态）与连续失败熔断器；
+ * - 若引擎超时或不可达，严格降级为 severity="unknown"、score=null 并写入 HEALTH_ENGINE_UNAVAILABLE 诊断，绝不伪造正常。
  */
 import {
   createProtocolValidator,
@@ -27,12 +28,32 @@ export interface AnalysisRunOutcome {
   transitions_count: number;
 }
 
+const MIN_HISTORY_WINDOW_MS = 15 * 60_000;
+const MAX_HISTORY_WINDOW_MS = 7 * 86_400_000;
+const CIRCUIT_FAILURE_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 60_000;
+
+interface RawReadingItem {
+  hostId: string;
+  deviceId: string;
+  sensorId: string;
+  metric: string;
+  value: number | null;
+  unit: Unit;
+  quality: ReadingQuality;
+  source: string;
+  collectedAt: string;
+}
+
 /**
  * Stateless client to the Haskell Health Engine (ADR-0004).
  * Never reports healthy/normal when the engine is unavailable or times out.
  */
 export class HealthAnalysisService {
   private readonly validator = createProtocolValidator();
+  private inFlight: Promise<AnalysisRunOutcome> | null = null;
+  private consecutiveFailures = 0;
+  private circuitOpenUntilMs = 0;
 
   constructor(
     private readonly config: ApiConfig,
@@ -42,7 +63,28 @@ export class HealthAnalysisService {
     private readonly notifier?: AlertNotifier,
   ) {}
 
-  async runCycle(): Promise<AnalysisRunOutcome> {
+  /** 单飞入口：并发调用复用同一在途分析 Promise，杜绝 alert_states 竞态覆盖 */
+  runCycle(): Promise<AnalysisRunOutcome> {
+    if (this.inFlight) {
+      return this.inFlight;
+    }
+    const task = this.executeCycle().finally(() => {
+      this.inFlight = null;
+    });
+    this.inFlight = task;
+    return task;
+  }
+
+  /** 优雅停机辅助：在有界超时内等待在途分析任务排空 */
+  async waitForIdle(timeoutMs: number = 5000): Promise<void> {
+    if (!this.inFlight) return;
+    await Promise.race([
+      this.inFlight.then(() => undefined, () => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+  }
+
+  private async executeCycle(): Promise<AnalysisRunOutcome> {
     const hosts = this.telemetryRepo.listHosts();
     if (hosts.length === 0) {
       return { ok: true, degraded: false, analyzed_devices: 0, transitions_count: 0 };
@@ -56,33 +98,45 @@ export class HealthAnalysisService {
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const historyFrom = new Date(nowMs - 15 * 60_000).toISOString();
+
+    // 连续失败触发熔断器冷却期：快速降级为 unknown，避免反复阻塞等待 5s 超时
+    if (nowMs < this.circuitOpenUntilMs) {
+      const reason = `Health engine circuit breaker open (${this.consecutiveFailures} consecutive failures)`;
+      this.alertRepo.recordDegradedAnalysis(
+        hostId,
+        devices.map((d) => d.deviceId),
+        reason,
+      );
+      return {
+        ok: false,
+        degraded: true,
+        reason,
+        analyzed_devices: devices.length,
+        transitions_count: 0,
+      };
+    }
+
+    // 历史窗口按 staleAfterSeconds 动态扩展（至少 15 分钟，上限 7 天），兼容 12 小时低功耗模式
+    const historyWindowMs = Math.min(
+      MAX_HISTORY_WINDOW_MS,
+      Math.max(MIN_HISTORY_WINDOW_MS, this.config.staleAfterSeconds * 1000 * 2),
+    );
+    const historyFrom = new Date(nowMs - historyWindowMs).toISOString();
     const allSensors = this.telemetryRepo.listSensors();
 
     const latestReadings: SensorReading[] = [];
     const historyPoints: AnalyzeRequest["history_points"] = [];
 
     for (const sen of allSensors) {
-      const q = this.telemetryRepo.querySensorReadings({
+      // 1. 先独立读取传感器最新一条原始采样（不受时间窗口截断），再按 staleAfterSeconds 判定 stale
+      const newestQuery = this.telemetryRepo.querySensorReadings({
         sensorId: sen.sensorId,
-        from: historyFrom,
         granularity: "raw",
-        limit: 60,
+        limit: 1,
       });
-      const rawItems = q.items as Array<{
-        hostId: string;
-        deviceId: string;
-        sensorId: string;
-        metric: string;
-        value: number | null;
-        unit: Unit;
-        quality: ReadingQuality;
-        source: string;
-        collectedAt: string;
-      }>;
-      if (rawItems.length === 0) continue;
+      const newest = (newestQuery.items as RawReadingItem[])[0];
+      if (!newest) continue;
 
-      const newest = rawItems[0]!;
       const ageSec = (nowMs - Date.parse(newest.collectedAt)) / 1000;
       const effectiveQuality: ReadingQuality =
         newest.quality === "valid" && ageSec > this.config.staleAfterSeconds
@@ -102,6 +156,14 @@ export class HealthAnalysisService {
         collected_at: newest.collectedAt,
       });
 
+      // 2. 再拉取动态历史窗口供趋势与 MAD/突变异常分析使用
+      const histQuery = this.telemetryRepo.querySensorReadings({
+        sensorId: sen.sensorId,
+        from: historyFrom,
+        granularity: "raw",
+        limit: 60,
+      });
+      const rawItems = histQuery.items as RawReadingItem[];
       for (const item of rawItems.slice().reverse()) {
         historyPoints.push({
           device_id: item.deviceId,
@@ -140,6 +202,7 @@ export class HealthAnalysisService {
       readings: latestReadings,
       history_points: historyPoints,
       rules,
+      // 注：当前 SQLite sensors 表未持久化设备级硬件 crit/max 限值，Haskell 引擎据此按用户规则或通用默认阈值透明标注 threshold_source
       hardware_limits: [],
       prev_alert_states: this.alertRepo.listAlertStates(hostId),
     };
@@ -161,6 +224,8 @@ export class HealthAnalysisService {
       }
 
       const response = parsed as AnalyzeResponse;
+      this.consecutiveFailures = 0;
+      this.circuitOpenUntilMs = 0;
       this.alertRepo.applyAnalyzeResponse(response);
 
       for (const tr of response.alert_transitions) {
@@ -180,6 +245,10 @@ export class HealthAnalysisService {
       };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
+      this.consecutiveFailures += 1;
+      if (this.consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
+        this.circuitOpenUntilMs = Date.now() + CIRCUIT_COOLDOWN_MS;
+      }
       this.alertRepo.recordDegradedAnalysis(
         hostId,
         devices.map((d) => d.deviceId),
@@ -197,7 +266,10 @@ export class HealthAnalysisService {
         remediation:
           "Check lhm-health-engine container/process health and LHM_HEALTH_ENGINE_URL",
         occurred_at: nowIso,
-        details: { url: this.config.healthEngineUrl },
+        details: {
+          url: this.config.healthEngineUrl,
+          consecutive_failures: this.consecutiveFailures,
+        },
       });
       return {
         ok: false,

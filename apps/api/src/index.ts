@@ -1,8 +1,8 @@
 /**
  * Bun API 服务启动入口（唯一 SQLite 写入者，AGENTS.md §4）。
  * 启动流程：初始化 SQLite WAL 与自动迁移 -> 首次无用户时生成一次性 bootstrap_token ->
- * 监听 Unix Domain Socket 接收 Rust Agent 数据 -> 启动 60 秒聚合/健康分析与每小时保留清理定时器 ->
- * 启动 Elysia HTTP / WebSocket 服务并监听 SIGINT/SIGTERM 优雅关机。
+ * 监听 Unix Domain Socket 接收 Rust Agent 数据 -> 启动事件驱动 3 秒防抖聚合/健康分析与按 LHM_MAINTENANCE_INTERVAL_SECONDS 的低频维护清理定时器 ->
+ * 启动 Elysia HTTP / WebSocket 服务并监听 SIGINT/SIGTERM 异步有界优雅关机。
  */
 import { createAppRuntime } from "./app.ts";
 import { startUnixIpcServer, type UnixIpcServerHandle } from "./ipc/unixServer.ts";
@@ -25,10 +25,11 @@ if (bootstrapToken) {
 
 let ipcServer: UnixIpcServerHandle | null = null;
 if (process.platform !== "win32") {
-  ipcServer = startUnixIpcServer(
-    runtime.config.ipcSocketPath,
-    runtime.ipcProcessor,
-  );
+  ipcServer = startUnixIpcServer(runtime.config.ipcSocketPath, runtime.ipcProcessor, {
+    mode: 0o660,
+    maxConnections: 4,
+    idleTimeoutMs: Math.max(runtime.config.staleAfterSeconds * 1000 + 60_000, 120_000),
+  });
   console.info(
     JSON.stringify({
       timestamp: new Date().toISOString(),
@@ -84,7 +85,10 @@ const runAggregationAndAnalysis = (allowPrune: boolean) => {
         pruned.rawDeleted > 0 ||
         pruned.agg1mDeleted > 0 ||
         pruned.agg1hDeleted > 0 ||
-        pruned.smartDeleted > 0
+        pruned.smartDeleted > 0 ||
+        pruned.analysisDeleted > 0 ||
+        pruned.eventsDeleted > 0 ||
+        pruned.auditDeleted > 0
       ) {
         console.info(
           JSON.stringify({
@@ -118,6 +122,13 @@ runtime.ipcProcessor.setOnDataIngested(() => {
   }, 3000);
 });
 
+runtime.setOnManualCheckComplete(() => {
+  if (ingestDebounce) {
+    clearTimeout(ingestDebounce);
+    ingestDebounce = null;
+  }
+});
+
 const maintMs = Math.max(runtime.config.maintenanceIntervalSeconds, 60) * 1000;
 const aggTimer = setInterval(() => {
   runAggregationAndAnalysis(true);
@@ -139,12 +150,34 @@ console.info(
   }),
 );
 
-const shutdown = () => {
-  if (ingestDebounce) clearTimeout(ingestDebounce);
+let shuttingDown = false;
+const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (ingestDebounce) {
+    clearTimeout(ingestDebounce);
+    ingestDebounce = null;
+  }
   clearInterval(aggTimer);
   ipcServer?.stop();
+  try {
+    await runtime.app.stop();
+  } catch {
+    // ignore HTTP server stop error
+  }
+  // 有界等待在途健康分析任务排空，并执行 WAL 检查点截断后安全关库
+  await runtime.healthService.waitForIdle(5000);
+  try {
+    runtime.dbHandle.sqlite.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+  } catch {
+    // ignore checkpoint error during shutdown
+  }
   runtime.close();
   process.exit(0);
 };
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => {
+  void shutdown();
+});
+process.on("SIGTERM", () => {
+  void shutdown();
+});

@@ -23,7 +23,7 @@ Rust Agent 需要读取 `/sys/class/hwmon`、`/sys/class/thermal`、`/proc`、DR
     - 启用 SMART / NVMe 时：`CAP_SYS_RAWIO`（必要时经实测确认是否需 `CAP_SYS_ADMIN`）。
     - 启用 Intel GPU PMU 时：`CAP_PERFMON`。
     - 未启用相应采集器时不授予对应 capability。
-  - 强制 systemd 沙箱基线：`NoNewPrivileges=yes`、`ProtectSystem=strict`、`ProtectHome=yes`、`PrivateTmp=yes`、`ProtectKernelModules=yes`、`ProtectKernelTunables=yes`、`ProtectControlGroups=yes`、`RestrictNamespaces=yes`、`LockPersonality=yes`、`RuntimeDirectory=linux-hardware-monitor`、`RuntimeDirectoryMode=0750`、`DevicePolicy=closed` + 显式 `DeviceAllow`（仅允许配置内的块设备只读/查询及必需的 DRM 渲染节点）。
+  - 强制 systemd 沙箱基线：`NoNewPrivileges=yes`、`ProtectSystem=strict`、`ProtectHome=yes`、`PrivateTmp=yes`、`ProtectKernelModules=yes`、`ProtectKernelTunables=yes`、`ProtectControlGroups=yes`、`RestrictNamespaces=yes`、`LockPersonality=yes`、`RuntimeDirectory=linux-hardware-monitor`、`RuntimeDirectoryMode=0770`（与同组非 root API 容器共享读写权限以创建 `ipc.sock`）、`DevicePolicy=closed` + 显式 `DeviceAllow`（仅允许配置内的块设备只读/查询及必需的 DRM 渲染节点）。
 - **外部命令白名单**：仅允许固定绝对路径（`/usr/sbin/smartctl`、`/usr/sbin/nvme`），固定参数数组、超时、输出字节上限，禁止任何 Shell 拼接。
 
 优点：在单进程架构下实现可落地的最小权限，systemd 沙箱边界清晰可审计；开发期零 root 风险。

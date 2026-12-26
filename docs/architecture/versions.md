@@ -15,7 +15,7 @@
 | React / React DOM | `19.3.1` | `bun.lock` | 2026-11-20 | L0 实测 |
 | Vite | `6.4.6` | `bun.lock` | 2026-11-20 | L0 实测 |
 | ECharts | `5.6.0` | `bun.lock` | 2026-11-20 | L0 实测 |
-| GHC | `9.10.3`（Docker 构建镜像 `haskell:9.10.3-slim-bookworm@sha256:683f74f48dcc5a40081628d12ebe8f3bb379bf3fefa46d74e785b5fbb9f21b32`） | `core/health-engine/cabal.project`、`deploy/docker/Dockerfile.health-engine` | 2026-11-20 | L0 + L3 容器实测 |
+| GHC | `9.10.3`（Docker 构建镜像 `haskell:9.10.3-slim-bookworm@sha256:683f74f48dcc5a40081628d12ebe8f3bb379bf3fefa46d74e785b5fbb9f21b32`） | `deploy/docker/Dockerfile.health-engine`（Hackage 依赖锁定于 `core/health-engine/cabal.project.freeze`） | 2026-11-20 | L0 + L3 容器实测 |
 | Cabal | `3.16.1.0` | `core/health-engine/cabal.project.freeze` | 2026-11-20 | L0 实测 |
 | Tauri | 2.x 待阶段 6 验证 | — | — | 阶段 6 |
 | smartmontools | `smartctl 7.4` | L3 系统包 | 2026-11-20 | 支持 `--json` 与 `-n standby` |
