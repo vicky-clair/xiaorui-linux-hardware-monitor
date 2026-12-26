@@ -117,7 +117,12 @@ export function SensorCategoryPage({
       )}
 
       <div className="panel">
-        <h2>{title}</h2>
+        <div className="page-header">
+          <h2>{title}</h2>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={load}>
+            {t("shell.refresh")}
+          </button>
+        </div>
         <div className="table-wrap">
           <table>
             <thead>

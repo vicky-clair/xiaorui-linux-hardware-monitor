@@ -5,10 +5,17 @@ import { useI18n } from "../lib/i18n.tsx";
 export function LoadingState({ message }: { message?: string }) {
   const { t } = useI18n();
   return (
-    <div className="panel" role="status" aria-busy="true">
-      <p style={{ margin: 0, color: "var(--text-muted)" }}>
+    <div className="panel skeleton-wrap" role="status" aria-busy="true">
+      <p className="text-muted" style={{ margin: 0 }}>
         {message ?? t("state.loading")}
       </p>
+      <div className="skeleton-cards" aria-hidden="true">
+        <div className="skeleton-card" />
+        <div className="skeleton-card" />
+        <div className="skeleton-card" />
+      </div>
+      <div className="skeleton-line" style={{ width: "68%" }} aria-hidden="true" />
+      <div className="skeleton-line" style={{ width: "86%" }} aria-hidden="true" />
     </div>
   );
 }

@@ -123,6 +123,7 @@ export function AlertsView({
   const [severity, setSeverity] = useState<AlertRuleRow["severity"]>("warning");
   const [threshold, setThreshold] = useState("80");
   const [duration, setDuration] = useState("60");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const isAdmin = user.role === "admin";
 
   const handleCreate = (e: FormEvent) => {
@@ -234,49 +235,62 @@ export function AlertsView({
         )}
 
         {isAdmin && (
-          <form className="row" onSubmit={handleCreate} style={{ marginBottom: 14 }}>
-            <input
-              type="text"
-              required
-              value={ruleId}
-              onChange={(e) => setRuleId(e.target.value)}
-              placeholder={t("alerts.ruleIdPlaceholder")}
-            />
-            <select
-              aria-label={t("th.deviceType")}
-              value={deviceType}
-              onChange={(e) => setDeviceType(e.target.value as AlertRuleRow["device_type"])}
-            >
-              <option value="cpu">CPU</option>
-              <option value="storage">Storage</option>
-              <option value="gpu">GPU</option>
-              <option value="motherboard">Motherboard</option>
-            </select>
-            <select
-              aria-label={t("th.severity")}
-              value={severity}
-              onChange={(e) => setSeverity(e.target.value as AlertRuleRow["severity"])}
-            >
-              <option value="warning">{t("sev.warning")}</option>
-              <option value="critical">{t("sev.critical")}</option>
-            </select>
-            <input
-              type="number"
-              required
-              value={threshold}
-              onChange={(e) => setThreshold(e.target.value)}
-              placeholder={t("alerts.thresholdPlaceholder")}
-              style={{ width: 110 }}
-            />
-            <input
-              type="number"
-              required
-              min={0}
-              value={duration}
-              onChange={(e) => setDuration(e.target.value)}
-              placeholder={t("alerts.durationPlaceholder")}
-              style={{ width: 100 }}
-            />
+          <form className="rule-form-grid" onSubmit={handleCreate}>
+            <label className="form-field">
+              <span className="form-field-label">{t("alerts.ruleIdLabel")}</span>
+              <input
+                type="text"
+                required
+                value={ruleId}
+                onChange={(e) => setRuleId(e.target.value)}
+                placeholder={t("alerts.ruleIdPlaceholder")}
+              />
+            </label>
+            <label className="form-field">
+              <span className="form-field-label">{t("th.deviceType")}</span>
+              <select
+                aria-label={t("th.deviceType")}
+                value={deviceType}
+                onChange={(e) => setDeviceType(e.target.value as AlertRuleRow["device_type"])}
+              >
+                <option value="cpu">CPU</option>
+                <option value="storage">Storage</option>
+                <option value="gpu">GPU</option>
+                <option value="motherboard">Motherboard</option>
+              </select>
+            </label>
+            <label className="form-field">
+              <span className="form-field-label">{t("th.severity")}</span>
+              <select
+                aria-label={t("th.severity")}
+                value={severity}
+                onChange={(e) => setSeverity(e.target.value as AlertRuleRow["severity"])}
+              >
+                <option value="warning">{t("sev.warning")}</option>
+                <option value="critical">{t("sev.critical")}</option>
+              </select>
+            </label>
+            <label className="form-field">
+              <span className="form-field-label">{t("alerts.thresholdLabel")}</span>
+              <input
+                type="number"
+                required
+                value={threshold}
+                onChange={(e) => setThreshold(e.target.value)}
+                placeholder={t("alerts.thresholdPlaceholder")}
+              />
+            </label>
+            <label className="form-field">
+              <span className="form-field-label">{t("alerts.durationLabel")}</span>
+              <input
+                type="number"
+                required
+                min={0}
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+                placeholder={t("alerts.durationPlaceholder")}
+              />
+            </label>
             <button type="submit" className="btn">
               {t("alerts.addRuleBtn")}
             </button>
@@ -320,13 +334,35 @@ export function AlertsView({
                     </td>
                     {isAdmin && (
                       <td>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          onClick={() => onDeleteRule(r.rule_id)}
-                        >
-                          {t("alerts.deleteBtn")}
-                        </button>
+                        {confirmDeleteId === r.rule_id ? (
+                          <div className="row">
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                onDeleteRule(r.rule_id);
+                              }}
+                            >
+                              {t("alerts.confirmDelete")}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              {t("alerts.cancelDelete")}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setConfirmDeleteId(r.rule_id)}
+                          >
+                            {t("alerts.deleteBtn")}
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>

@@ -1,4 +1,4 @@
-// 控制台根组件：负责登录鉴权状态、左侧导航、WebSocket 实时流、全局红/橙色告警提示与页面路由。
+// 控制台根组件：负责登录鉴权状态、左侧分组导航与移动端抽屉、URL Hash 路由同步、WebSocket 实时流与全局红/橙色告警提示。
 // 严格遵循架构约束：前端仅展示后端 API 与 Haskell 引擎下发的状态，绝不在前端推断硬件健康。
 import { useCallback, useEffect, useState } from "react";
 import { SCHEMA_VERSION } from "@lhm/protocol/types";
@@ -40,24 +40,79 @@ export type PageKey =
   | "diagnostics"
   | "config";
 
-const NAV_KEYS: PageKey[] = [
-  "overview",
-  "cpu",
-  "gpu",
-  "motherboard",
-  "memory",
-  "storage",
-  "nvme",
-  "temp-history",
-  "fans-voltage",
-  "network",
-  "alerts",
-  "analysis",
-  "devices",
-  "coverage",
-  "diagnostics",
-  "config",
+export interface NavGroup {
+  groupKey: string;
+  items: PageKey[];
+}
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    groupKey: "navGroup.core",
+    items: ["overview", "cpu", "gpu", "motherboard", "memory", "fans-voltage", "network"],
+  },
+  {
+    groupKey: "navGroup.storage",
+    items: ["storage", "nvme", "temp-history"],
+  },
+  {
+    groupKey: "navGroup.analysis",
+    items: ["alerts", "analysis", "diagnostics", "coverage"],
+  },
+  {
+    groupKey: "navGroup.system",
+    items: ["devices", "config"],
+  },
 ];
+
+const ALL_PAGE_KEYS = new Set<PageKey>(NAV_GROUPS.flatMap((g) => g.items));
+
+export function isValidPageKey(value: string | null | undefined): value is PageKey {
+  return typeof value === "string" && ALL_PAGE_KEYS.has(value as PageKey);
+}
+
+/** 从 URL Hash（如 #storage）解析当前视图，非法或缺失时安全回退到 overview */
+export function parsePageFromHash(hash: string | undefined): PageKey {
+  if (!hash) return "overview";
+  const cleaned = hash.replace(/^#\/?/, "").trim();
+  return isValidPageKey(cleaned) ? cleaned : "overview";
+}
+
+function NavIcon({ pageKey }: { pageKey: PageKey }) {
+  // 统一 1.75px 描边的轻量内联矢量图标，零外部依赖且自动跟随主题色
+  const paths: Record<PageKey, string> = {
+    overview: "M3 13h8V3H3v10zm10 8h8V11h-8v10zM3 21h8v-6H3v6zm10-10h8V3h-8v8z",
+    cpu: "M9 3v2m6-2v2M9 19v2m6-2v2M3 9h2m-2 6h2m14-6h2m-2 6h2M7 7h10v10H7V7z",
+    gpu: "M4 7h16v10H4V7zm4 3h2m4 0h2m-8 4h8",
+    motherboard: "M4 4h16v16H4V4zm4 4h4v4H8V8zm6 0h2v2h-2V8zm0 6h2v2h-2v-2z",
+    memory: "M3 8h18v8H3V8zm4 0v8m5-8v8m5-8v8",
+    storage: "M4 6h16v5H4V6zm0 7h16v5H4v-5zm3-4h.01M7 16h.01",
+    nvme: "M3 9h18v6H3V9zm4 3h2m4 0h4",
+    "temp-history": "M4 19h16M5 15l4-5 4 3 6-7",
+    "fans-voltage": "M13 2L4 14h7l-1 8 9-12h-7l1-8z",
+    network: "M4 12h16M8 8l-4 4 4 4m8-8l4 4-4 4",
+    alerts: "M12 3L2 20h20L12 3zm0 7v4m0 3h.01",
+    analysis: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm-3-9l2 2 4-4",
+    devices: "M4 6h7v5H4V6zm9 0h7v5h-7V6zM4 13h7v5H4v-5zm9 0h7v5h-7v-5z",
+    coverage: "M4 6h16M4 12h12M4 18h8",
+    diagnostics: "M5 5h14v14H5V5zm3 4l3 3-3 3m5 0h3",
+    config: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-5v2m0 14v2M3 12h2m14 0h2",
+  };
+
+  return (
+    <svg
+      className="nav-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[pageKey]} />
+    </svg>
+  );
+}
 
 /** 全局顶部红/橙色健康与告警横幅（仅按后端返回结果渲染，供任意页面实时可见） */
 export function GlobalAlertBanner({
@@ -111,7 +166,7 @@ export function GlobalAlertBanner({
         {firingAlerts.length > 0 && (
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary btn-sm"
             onClick={() => onNavigate("alerts")}
           >
             {t("shell.viewAlerts")}
@@ -119,7 +174,7 @@ export function GlobalAlertBanner({
         )}
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn btn-secondary btn-sm"
           onClick={() => onNavigate("analysis")}
         >
           {t("shell.viewAnalysis")}
@@ -133,9 +188,43 @@ export function App() {
   const { locale, t } = useI18n();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [page, setPage] = useState<PageKey>("overview");
+  const [page, setPageState] = useState<PageKey>(() =>
+    typeof window !== "undefined" ? parsePageFromHash(window.location.hash) : "overview",
+  );
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [analysis, setAnalysis] = useState<AnalysisRow[]>([]);
+
+  const navigate = useCallback((next: PageKey) => {
+    setPageState(next);
+    setDrawerOpen(false);
+    if (typeof window !== "undefined") {
+      const targetHash = `#${next}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, "", targetHash);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onHashChange = () => setPageState(parsePageFromHash(window.location.hash));
+    window.addEventListener("hashchange", onHashChange);
+    window.addEventListener("popstate", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("popstate", onHashChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen || typeof window === "undefined") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   useEffect(() => {
     api
@@ -202,42 +291,105 @@ export function App() {
 
   return (
     <div className="layout">
-      <aside className="sidebar">
-        <div className="brand">
-          Linux Hardware Monitor
-          <div style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
-            Protocol v{SCHEMA_VERSION}
+      <a className="skip-link" href="#main-content">
+        {t("shell.skipToContent")}
+      </a>
+
+      {drawerOpen && (
+        <div
+          className="drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setDrawerOpen(false)}
+        />
+      )}
+
+      <aside className={`sidebar ${drawerOpen ? "drawer-open" : ""}`}>
+        <div className="sidebar-header">
+          <div className="brand">
+            Linux Hardware Monitor
+            <div className="brand-sub">Protocol v{SCHEMA_VERSION}</div>
           </div>
+          <button
+            type="button"
+            className="drawer-close-btn"
+            aria-label={t("shell.closeMenu")}
+            onClick={() => setDrawerOpen(false)}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
-        <ul className="nav-list">
-          {NAV_KEYS.map((key) => (
-            <li key={key}>
-              <button
-                type="button"
-                className={`nav-btn ${page === key ? "active" : ""}`}
-                onClick={() => setPage(key)}
-              >
-                <span>{t(`nav.${key}`)}</span>
-                {key === "alerts" && firingCount > 0 && (
-                  <span className="nav-badge-err">{firingCount}</span>
-                )}
-                {key === "analysis" && unhealthyCount > 0 && (
-                  <span className={hasCritical ? "nav-badge-err" : "nav-badge-warn"}>
-                    {unhealthyCount}
-                  </span>
-                )}
-              </button>
-            </li>
+
+        <nav className="nav-groups" aria-label={t("shell.navAria")}>
+          {NAV_GROUPS.map((group) => (
+            <div key={group.groupKey} className="nav-group">
+              <div className="nav-group-label">{t(group.groupKey)}</div>
+              <ul className="nav-list">
+                {group.items.map((key) => (
+                  <li key={key}>
+                    <button
+                      type="button"
+                      className={`nav-btn ${page === key ? "active" : ""}`}
+                      aria-current={page === key ? "page" : undefined}
+                      onClick={() => navigate(key)}
+                    >
+                      <span className="nav-btn-main">
+                        <NavIcon pageKey={key} />
+                        <span>{t(`nav.${key}`)}</span>
+                      </span>
+                      {key === "alerts" && firingCount > 0 && (
+                        <span className="nav-badge-err">{firingCount}</span>
+                      )}
+                      {key === "analysis" && unhealthyCount > 0 && (
+                        <span className={hasCritical ? "nav-badge-err" : "nav-badge-warn"}>
+                          {unhealthyCount}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </nav>
       </aside>
 
       <div className="main-area">
         <header className="topbar">
           <div className="row">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              aria-label={t("shell.openMenu")}
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
             <WsStatusBanner state={stream.connectionState} />
             {stream.lastMessageAt && (
-              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              <span className="text-sm text-muted">
                 {t("shell.lastPush")}
                 {formatLocalTime(stream.lastMessageAt, locale)}
               </span>
@@ -246,17 +398,17 @@ export function App() {
           <div className="row">
             <ThemeSwitcher />
             <LanguageSwitcher />
-            <span className="mono" style={{ color: "var(--text-muted)" }}>
+            <span className="mono text-muted topbar-user-meta">
               {user.username} ({user.role})
             </span>
-            <button type="button" className="btn btn-secondary" onClick={handleLogout}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleLogout}>
               {t("shell.logout")}
             </button>
           </div>
         </header>
 
-        <main className="content">
-          <GlobalAlertBanner alerts={alerts} analysis={analysis} onNavigate={setPage} />
+        <main id="main-content" className="content">
+          <GlobalAlertBanner alerts={alerts} analysis={analysis} onNavigate={navigate} />
 
           {page === "overview" && (
             <OverviewPage

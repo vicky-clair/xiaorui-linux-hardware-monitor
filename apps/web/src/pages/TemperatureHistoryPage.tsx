@@ -132,6 +132,12 @@ export function TemperatureHistoryPage() {
 
   const { from, to, granularity } = resolveTimeRange(range);
   const primarySensorId = selectedIds[0] ?? null;
+  const primarySensor = primarySensorId
+    ? sensors.find((s) => s.sensorId === primarySensorId) ?? null
+    : null;
+  const primarySensorLabel = primarySensor
+    ? formatSensorLabel(primarySensor, deviceNames)
+    : null;
 
   const statsList = series
     .map((s) => {
@@ -151,13 +157,19 @@ export function TemperatureHistoryPage() {
 
   return (
     <div className="panel">
-      <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
-        <h2 style={{ margin: 0 }}>{t("history.title")}</h2>
+      <div className="page-header">
+        <h2>{t("history.title")}</h2>
         <div className="row">
           {primarySensorId && (
             <>
+              {primarySensorLabel && (
+                <span className="text-sm text-muted">
+                  {t("history.exportTarget")}
+                  <strong style={{ color: "var(--text)" }}>{primarySensorLabel}</strong>
+                </span>
+              )}
               <a
-                className="btn btn-secondary"
+                className="btn btn-secondary btn-sm"
                 href={api.exportReadingsUrl({
                   sensorId: primarySensorId,
                   from,
@@ -170,7 +182,7 @@ export function TemperatureHistoryPage() {
                 {t("history.exportCsv")}
               </a>
               <a
-                className="btn btn-secondary"
+                className="btn btn-secondary btn-sm"
                 href={api.exportReadingsUrl({
                   sensorId: primarySensorId,
                   from,
@@ -205,34 +217,34 @@ export function TemperatureHistoryPage() {
       <div className="row" style={{ marginBottom: 12 }}>
         <button
           type="button"
-          className="btn btn-secondary"
-          style={{ padding: "3px 10px", fontSize: 12 }}
+          className="btn btn-secondary btn-sm"
           onClick={() => setSelectedIds(sensors.map((s) => s.sensorId))}
         >
           {t("history.selectAll")}
         </button>
         <button
           type="button"
-          className="btn btn-secondary"
-          style={{ padding: "3px 10px", fontSize: 12 }}
+          className="btn btn-secondary btn-sm"
           onClick={() => setSelectedIds([])}
         >
           {t("history.clearAll")}
         </button>
-        {sensors.map((s) => (
-          <label
-            key={s.sensorId}
-            className="badge badge-muted"
-            style={{ cursor: "pointer", display: "inline-flex", gap: 6, alignItems: "center" }}
-          >
-            <input
-              type="checkbox"
-              checked={selectedIds.includes(s.sensorId)}
-              onChange={() => toggleSensor(s.sensorId)}
-            />
-            <span>{formatSensorLabel(s, deviceNames)}</span>
-          </label>
-        ))}
+        {sensors.map((s) => {
+          const checked = selectedIds.includes(s.sensorId);
+          return (
+            <label
+              key={s.sensorId}
+              className={`chip-toggle ${checked ? "active" : ""}`}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => toggleSensor(s.sensorId)}
+              />
+              <span>{formatSensorLabel(s, deviceNames)}</span>
+            </label>
+          );
+        })}
       </div>
 
       {statsList.length > 0 && (

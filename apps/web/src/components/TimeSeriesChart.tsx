@@ -38,6 +38,7 @@ export function buildTimeSeriesOption(
 
   return {
     backgroundColor: "transparent",
+    color: palette.seriesColors,
     tooltip: {
       trigger: "axis",
       backgroundColor: palette.tooltipBg,
@@ -121,8 +122,12 @@ export function TimeSeriesChart({
 
     const onResize = () => chart.resize();
     window.addEventListener("resize", onResize);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    resizeObserver?.observe(el);
     return () => {
       window.removeEventListener("resize", onResize);
+      resizeObserver?.disconnect();
       chart.dispose();
     };
   }, [series, unitLabel, themeOption.chart, locale]);

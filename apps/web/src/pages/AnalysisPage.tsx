@@ -43,8 +43,8 @@ export function AnalysisView({
 
   return (
     <div className="panel">
-      <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
-        <h2 style={{ margin: 0 }}>{t("analysis.title")}</h2>
+      <div className="page-header">
+        <h2>{t("analysis.title")}</h2>
         {canRun && (
           <button type="button" className="btn" disabled={running} onClick={onRun}>
             {running ? t("analysis.running") : t("analysis.runNow")}
@@ -96,9 +96,8 @@ export function AnalysisView({
                     <td>
                       {r.factors.map((f, idx) => (
                         <div
-                          key={idx}
-                          style={{ fontSize: 12 }}
-                          className={f.delta <= -40 ? "text-danger" : f.delta < 0 ? "text-warn" : undefined}
+                          key={`${r.id}-f-${f.metric}-${f.delta}-${f.reason}-${idx}`}
+                          className={`text-sm ${f.delta <= -40 ? "text-danger" : f.delta < 0 ? "text-warn" : ""}`}
                         >
                           <span className="mono">
                             [{f.metric} {f.delta >= 0 ? `+${f.delta}` : f.delta}]
@@ -107,13 +106,13 @@ export function AnalysisView({
                         </div>
                       ))}
                       {r.anomalies.map((a, idx) => (
-                        <div key={`a-${idx}`} style={{ fontSize: 12, color: "var(--text-warn)" }}>
+                        <div key={`${r.id}-a-${a.code}-${idx}`} className="text-sm text-warn">
                           {t("analysis.anomalyPrefix")} {a.code}:{" "}
                           {translateAnalysisText(locale, a.reason)}
                         </div>
                       ))}
                       {r.correlations.map((c, idx) => (
-                        <div key={`c-${idx}`} style={{ fontSize: 12, color: "var(--text-danger)" }}>
+                        <div key={`${r.id}-c-${c.code}-${idx}`} className="text-sm text-danger">
                           {t("analysis.correlationPrefix")} {c.code}:{" "}
                           {translateAnalysisText(locale, c.summary)}
                         </div>

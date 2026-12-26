@@ -1,5 +1,5 @@
 // 硬件设备列表页：展示全部已发现设备的稳定 ID、状态与物理拓扑身份（PCI BDF / WWN / 序列号 / 驱动路径）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   api,
   ApiClientError,
@@ -17,6 +17,13 @@ export function DevicesPage() {
   const [detail, setDetail] = useState<DeviceDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
+  const detailRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (detail && detailRef.current && typeof detailRef.current.scrollIntoView === "function") {
+      detailRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [detail?.deviceId]);
 
   const load = () => {
     setLoading(true);
@@ -56,7 +63,12 @@ export function DevicesPage() {
   return (
     <>
       <div className="panel">
-        <h2>{t("devices.title")}</h2>
+        <div className="page-header">
+          <h2>{t("devices.title")}</h2>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={load}>
+            {t("shell.refresh")}
+          </button>
+        </div>
         <div className="table-wrap">
           <table>
             <thead>
@@ -71,13 +83,15 @@ export function DevicesPage() {
               </tr>
             </thead>
             <tbody>
-              {devices.map((d) => (
-                <tr key={d.deviceId}>
+              {devices.map((d) => {
+                const isSelected = detail?.deviceId === d.deviceId;
+                return (
+                <tr key={d.deviceId} className={isSelected ? "row-selected" : undefined}>
                   <td className="mono">{d.deviceId}</td>
                   <td className="mono">{d.deviceType}</td>
                   <td>
                     <div>{d.name}</div>
-                    <div style={{ color: "var(--text-muted)", fontSize: 12 }}>{d.model}</div>
+                    <div className="text-muted text-sm">{d.model}</div>
                   </td>
                   <td>{d.vendor}</td>
                   <td>
@@ -87,21 +101,23 @@ export function DevicesPage() {
                   <td>
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className={`btn btn-sm ${isSelected ? "" : "btn-secondary"}`}
+                      aria-pressed={isSelected}
                       onClick={() => inspect(d.deviceId)}
                     >
-                      {t("devices.inspectBtn")}
+                      {isSelected ? t("devices.selectedRow") : t("devices.inspectBtn")}
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
 
       {detail && (
-        <div className="panel">
+        <div className="panel" ref={detailRef}>
           <h3>
             {t("devices.identityTitle")}
             {detail.name}

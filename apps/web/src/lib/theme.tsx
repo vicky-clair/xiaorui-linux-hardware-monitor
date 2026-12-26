@@ -19,6 +19,8 @@ export interface ChartPalette {
   axisLabel: string;
   axisLine: string;
   splitLine: string;
+  /** 适配深/浅背景的高辨识度多曲线色板 */
+  seriesColors: string[];
 }
 
 export interface ThemeOption {
@@ -47,6 +49,7 @@ export const THEME_OPTIONS: ThemeOption[] = [
       axisLabel: "#94a3b8",
       axisLine: "#334155",
       splitLine: "#1e293b",
+      seriesColors: ["#38bdf8", "#34d399", "#fbbf24", "#f87171", "#c084fc", "#fb923c"],
     },
   },
   {
@@ -63,6 +66,7 @@ export const THEME_OPTIONS: ThemeOption[] = [
       axisLabel: "#a1a1aa",
       axisLine: "#2e2e36",
       splitLine: "#1f1f26",
+      seriesColors: ["#60a5fa", "#4ade80", "#facc15", "#f87171", "#a78bfa", "#2dd4bf"],
     },
   },
   {
@@ -76,9 +80,10 @@ export const THEME_OPTIONS: ThemeOption[] = [
       tooltipBorder: "#254b40",
       tooltipText: "#ecfdf5",
       legendText: "#a7f3d0",
-      axisLabel: "#86b8a8",
+      axisLabel: "#98cab9",
       axisLine: "#254b40",
       splitLine: "#163029",
+      seriesColors: ["#34d399", "#38bdf8", "#fbbf24", "#fb7185", "#c4b5fd", "#fdba74"],
     },
   },
   {
@@ -92,9 +97,10 @@ export const THEME_OPTIONS: ThemeOption[] = [
       tooltipBorder: "#3b3668",
       tooltipText: "#f3f0ff",
       legendText: "#d8d0ff",
-      axisLabel: "#a5a0cc",
+      axisLabel: "#b6b0dc",
       axisLine: "#3b3668",
       splitLine: "#252145",
+      seriesColors: ["#a78bfa", "#38bdf8", "#34d399", "#fbbf24", "#fb7185", "#f472b6"],
     },
   },
   {
@@ -111,13 +117,14 @@ export const THEME_OPTIONS: ThemeOption[] = [
       axisLabel: "#475569",
       axisLine: "#cbd5e1",
       splitLine: "#e2e8f0",
+      seriesColors: ["#0284c7", "#059669", "#d97706", "#dc2626", "#7c3aed", "#0d9488"],
     },
   },
   {
     id: "warm",
     labelKey: "theme.warm",
     swatchBg: "#f5f0e6",
-    swatchAccent: "#b45309",
+    swatchAccent: "#0f766e",
     isLight: true,
     chart: {
       tooltipBg: "#fffdf8",
@@ -127,6 +134,7 @@ export const THEME_OPTIONS: ThemeOption[] = [
       axisLabel: "#57534e",
       axisLine: "#d8ccb6",
       splitLine: "#e7dfd0",
+      seriesColors: ["#0f766e", "#1d4ed8", "#c2410c", "#b91c1c", "#6d28d9", "#15803d"],
     },
   },
 ];
@@ -219,14 +227,19 @@ export function ThemeSwitcher() {
             key={opt.id}
             type="button"
             className={`theme-swatch ${active ? "active" : ""}`}
-            style={{
-              background: `linear-gradient(135deg, ${opt.swatchBg} 58%, ${opt.swatchAccent} 58%)`,
-            }}
             title={label}
             aria-label={`${t("shell.theme")}: ${label}`}
             aria-pressed={active}
             onClick={() => setTheme(opt.id)}
-          />
+          >
+            <span
+              className="theme-swatch-dot"
+              aria-hidden="true"
+              style={{
+                background: `linear-gradient(135deg, ${opt.swatchBg} 58%, ${opt.swatchAccent} 58%)`,
+              }}
+            />
+          </button>
         );
       })}
     </div>

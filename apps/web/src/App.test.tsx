@@ -27,7 +27,7 @@ import {
   ThemeProvider,
   ThemeSwitcher,
 } from "./lib/theme.tsx";
-import { GlobalAlertBanner } from "./App.tsx";
+import { GlobalAlertBanner, isValidPageKey, NAV_GROUPS, parsePageFromHash } from "./App.tsx";
 import { AlertsView } from "./pages/AlertsPage.tsx";
 import { AnalysisView } from "./pages/AnalysisPage.tsx";
 import { ConfigView } from "./pages/ConfigPage.tsx";
@@ -479,5 +479,35 @@ describe("Core page rendering", () => {
     expect(translateSensorName("zh", "thermal_zone1 (x86_pkg_temp)")).toContain("CPU 封装热区");
     expect(translateSensorName("en", "Package id 0")).toBe("Package id 0");
     expect(translateSensorName("ja", "SMART Temperature")).toBe("ドライブ SMART 温度");
+  });
+
+  test("enforces grouped navigation coverage, URL hash routing, theme series palettes, and a11y states", () => {
+    const allGrouped = NAV_GROUPS.flatMap((g) => g.items);
+    expect(NAV_GROUPS.length).toBe(4);
+    expect(allGrouped.length).toBe(16);
+    expect(new Set(allGrouped).size).toBe(16);
+    expect(isValidPageKey("temp-history")).toBe(true);
+    expect(isValidPageKey("unknown-page")).toBe(false);
+    expect(parsePageFromHash("#storage")).toBe("storage");
+    expect(parsePageFromHash("#/temp-history")).toBe("temp-history");
+    expect(parsePageFromHash("#not-a-page")).toBe("overview");
+    expect(parsePageFromHash("")).toBe("overview");
+
+    // Warm theme accent is distinct from amber warning color and all 6 themes have chart palettes
+    expect(getThemeOption("warm").swatchAccent).toBe("#0f766e");
+    for (const opt of THEME_OPTIONS) {
+      expect(opt.chart.seriesColors.length).toBeGreaterThanOrEqual(6);
+    }
+    const warmChartOpt = buildTimeSeriesOption([], "°C", getThemeOption("warm").chart, "zh");
+    expect(warmChartOpt.color).toEqual(getThemeOption("warm").chart.seriesColors);
+
+    // LoadingState exposes skeleton structure & aria-busy
+    const loadingHtml = renderToStaticMarkup(<LoadingState message="加载测试中" />);
+    expect(loadingHtml).toContain('aria-busy="true"');
+    expect(loadingHtml).toContain("skeleton-card");
+
+    // LoginPage exposes aria-pressed on active tab
+    const loginHtml = renderToStaticMarkup(<LoginPage onAuthenticated={() => {}} />);
+    expect(loginHtml).toContain('aria-pressed="true"');
   });
 });

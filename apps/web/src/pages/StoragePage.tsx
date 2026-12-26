@@ -1,5 +1,5 @@
 // 存储健康与 SMART / NVMe 监控页：展示持久化分区容量进度条、硬盘运行特征/自检记录、NVMe 扩展健康与三语 SMART 属性明细。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   api,
   ApiClientError,
@@ -17,13 +17,22 @@ export function StorageView({
   items,
   selectedSmart,
   onSelect,
+  onRefresh,
 }: {
   title: string;
   items: StorageItem[];
   selectedSmart: StorageSmartDetail | null;
   onSelect: (deviceId: string) => void;
+  onRefresh?: () => void;
 }) {
   const { locale, t } = useI18n();
+  const detailRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (selectedSmart && detailRef.current && typeof detailRef.current.scrollIntoView === "function") {
+      detailRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [selectedSmart?.device.deviceId]);
   if (items.length === 0) {
     return (
       <EmptyState
@@ -101,7 +110,14 @@ export function StorageView({
       )}
 
       <div className="panel">
-        <h2>{title}</h2>
+        <div className="page-header">
+          <h2>{title}</h2>
+          {onRefresh && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onRefresh}>
+              {t("shell.refresh")}
+            </button>
+          )}
+        </div>
         <div className="table-wrap">
           <table>
             <thead>
@@ -118,11 +134,13 @@ export function StorageView({
               </tr>
             </thead>
             <tbody>
-              {items.map(({ device, latest_smart: smart }) => (
-                <tr key={device.deviceId}>
+              {items.map(({ device, latest_smart: smart }) => {
+                const isSelected = selectedSmart?.device.deviceId === device.deviceId;
+                return (
+                <tr key={device.deviceId} className={isSelected ? "row-selected" : undefined}>
                   <td>
                     <div>{device.name}</div>
-                    <div className="mono" style={{ color: "var(--text-muted)" }}>
+                    <div className="mono text-muted">
                       {device.deviceId}
                       {smart?.firmwareVersion ? ` · FW ${smart.firmwareVersion}` : ""}
                       {smart?.apmLevel !== null && smart?.apmLevel !== undefined
@@ -157,21 +175,23 @@ export function StorageView({
                   <td>
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className={`btn btn-sm ${isSelected ? "" : "btn-secondary"}`}
+                      aria-pressed={isSelected}
                       onClick={() => onSelect(device.deviceId)}
                     >
-                      {t("storage.smartDetailBtn")}
+                      {isSelected ? t("storage.selectedRow") : t("storage.smartDetailBtn")}
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
 
       {selectedSmart && (
-        <div className="panel">
+        <div className="panel" ref={detailRef}>
           <h3>
             {t("storage.driveMetaTitle")}
             {selectedSmart.device.name}
@@ -440,6 +460,7 @@ export function StoragePage({ nvmeOnly = false }: { nvmeOnly?: boolean }) {
       items={items}
       selectedSmart={selected}
       onSelect={handleSelect}
+      onRefresh={load}
     />
   );
 }

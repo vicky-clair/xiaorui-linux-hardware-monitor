@@ -37,7 +37,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (user: UserInf
 
   return (
     <div className="auth-shell">
-      <div className="panel" style={{ width: "100%", maxWidth: 440 }}>
+      <div className="panel auth-card">
         <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
           <h1 style={{ margin: 0, fontSize: 20 }}>Linux Hardware Monitor</h1>
           <div className="row" style={{ gap: 8 }}>
@@ -45,14 +45,15 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (user: UserInf
             <LanguageSwitcher />
           </div>
         </div>
-        <p style={{ margin: "0 0 16px 0", color: "var(--text-muted)", fontSize: 13 }}>
+        <p className="text-muted" style={{ margin: "0 0 16px 0", fontSize: 13 }}>
           {mode === "login" ? t("login.descLogin") : t("login.descBootstrap")}
         </p>
 
-        <div className="row" style={{ marginBottom: 14 }}>
+        <div className="row" style={{ marginBottom: 14 }} role="group">
           <button
             type="button"
             className={`btn ${mode === "login" ? "" : "btn-secondary"}`}
+            aria-pressed={mode === "login"}
             onClick={() => setMode("login")}
           >
             {t("login.tabLogin")}
@@ -60,6 +61,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (user: UserInf
           <button
             type="button"
             className={`btn ${mode === "bootstrap" ? "" : "btn-secondary"}`}
+            aria-pressed={mode === "bootstrap"}
             onClick={() => setMode("bootstrap")}
           >
             {t("login.tabBootstrap")}
@@ -70,8 +72,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (user: UserInf
 
         <form className="form-grid" onSubmit={handleSubmit} style={{ marginTop: 12 }}>
           {mode === "bootstrap" && (
-            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span>{t("login.bootstrapToken")}</span>
+            <label className="form-field">
+              <span className="form-field-label">{t("login.bootstrapToken")}</span>
               <input
                 type="password"
                 required
@@ -81,8 +83,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (user: UserInf
               />
             </label>
           )}
-          <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <span>{t("login.username")}</span>
+          <label className="form-field">
+            <span className="form-field-label">{t("login.username")}</span>
             <input
               type="text"
               required
@@ -92,8 +94,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (user: UserInf
               placeholder="admin"
             />
           </label>
-          <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <span>{t("login.password")}</span>
+          <label className="form-field">
+            <span className="form-field-label">{t("login.password")}</span>
             <input
               type="password"
               required
