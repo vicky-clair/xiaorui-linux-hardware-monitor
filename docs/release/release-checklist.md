@@ -20,5 +20,5 @@
 | 9 | 开源许可证与依赖锁定合规 | **PASS** | [technology-research.md](../research/technology-research.md)（全宽松许可证，锁文件与镜像 Digest 完整锁定） |
 | 10 | 数据无损迁移与热备恢复机制就绪 | **PASS** | Drizzle 2 个兼容迁移；新版 `backup-sqlite.sh` 写持久化卷临时文件 + 容器内 `bun:sqlite` fail-closed `integrity_check` + `trap` 清理 |
 | 11 | 已知问题与未验证硬件诚实披露 | **PASS** | [known-issues.md](../qa/known-issues.md)（已披露 NVMe/独显仅模拟验证、7 天连续运行待观测、v2 延后项） |
-| 12 | L3 实机统一无损部署与端到端验证 | **PENDING（本轮立即执行）** | 核验热备、零数据丢失、三容器 `read_only: true` 均 `healthy`、`SCAN` 实机写入、Haskell 黄金匹配 |
+| 12 | L3 实机统一无损部署与端到端验证 | **PASS（2026-12-26 L3 实测）** | 三容器全部 `ReadonlyRootfs=true` 且 `healthy`；新版 fail-closed 热备 `integrity=ok`（0 残留）；用户与历史数据零丢失；`SCAN`、畸形 Cookie 401、Haskell 黄金 `deepEquals=true` 全部通过 |
 | 13 | 7 天连续生产稳定性观测 | **TRACKED POST-DEPLOY** | 按 `OQ-005` 在本轮 L3 统一部署后连续观测 7 天并归档记录 |

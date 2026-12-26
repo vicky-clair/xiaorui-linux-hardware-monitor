@@ -20,8 +20,9 @@
 | Phase 8 | 受控里程碑执行（`M0` → `M1` → `M2`） | **Completed** | `M0`（`TASK-001`~`003`）、`M1`（`TASK-004`~`006`）、`M2`（`TASK-007`~`008`）全部落地并通过 L0 回归验证（19 Resolved / 0 Accepted / 3 Deferred） |
 | Phase 9 | 质量保证与 QA 报告 | **Completed** | [docs/qa/test-plan.md](docs/qa/test-plan.md)、[test-report.md](docs/qa/test-report.md)（L0 5/5 全栈 CI 通过）、[known-issues.md](docs/qa/known-issues.md)、[tests/fixtures/l3-debian13-n5095a-sanitized.json](tests/fixtures/l3-debian13-n5095a-sanitized.json) |
 | Phase 10 | 独立 15 维代码质量审查与阻塞热修 | **Completed（阻断项已清零）** | [docs/audits/code-quality-report.md](docs/audits/code-quality-report.md)；已修复 3 Critical（`CQ-C-001`~`003`）+ 7 High（`CQ-H-001`~`007`）+ 3 前端 Medium（`CQ-M-001`~`003`）并通过 L0 五栈 CI |
-| Phase 11 | 发布准入与 L3 统一无损部署 | **In Progress（正在执行推送与 L3 统一无损部署）** | [docs/release/release-checklist.md](docs/release/release-checklist.md)、[release-notes.md](docs/release/release-notes.md)、[deployment-guide.md](docs/release/deployment-guide.md) |
-| Phase 12–13 | 架构漂移检查 / v2 迭代规划 | **Pending** | 按门控依次推进 |
+| Phase 11 | 发布准入与 L3 统一无损部署 | **Completed（GO — L3 实机验收全绿）** | [docs/release/release-checklist.md](docs/release/release-checklist.md)、[release-notes.md](docs/release/release-notes.md)、[deployment-guide.md](docs/release/deployment-guide.md)；已推送 `048f145` 并完成 `192.168.9.165:18080` 无损部署与用户实机测试通过 |
+| Phase 12 | 架构与文档漂移检查 | **Completed** | [docs/audits/architecture-drift-report.md](docs/audits/architecture-drift-report.md)（**0 项未批准架构漂移**，2 项轻微文档同步已登记） |
+| Phase 13 | 下一版本迭代规划（`v1.1` / `v2.0`） | **Completed** | [docs/requirements/next-version-requirements.md](docs/requirements/next-version-requirements.md)、[docs/development/next-version-plan.md](docs/development/next-version-plan.md)（清晰隔离 Bug Fixes / Enhancements / RFC 提案） |
 
 ---
 
