@@ -17,6 +17,21 @@ import {
 import { CapabilityBadge } from "../components/StatusBadge.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../components/States.tsx";
 
+/** 基于后端下发的固定开机时间 bootTime 在浏览器本地推算当前运行秒数（零额外请求、不唤醒后端与硬盘） */
+export function computeDisplayUptimeSeconds(
+  host: OverviewResponse["hosts"][number] | undefined,
+  nowMs: number,
+): number | null {
+  if (!host) return null;
+  if (host.bootTime) {
+    const bootMs = Date.parse(host.bootTime);
+    if (Number.isFinite(bootMs) && nowMs >= bootMs) {
+      return Math.floor((nowMs - bootMs) / 1000);
+    }
+  }
+  return host.uptimeSeconds;
+}
+
 export function OverviewView({
   data,
   canGlobalCheck = false,
@@ -32,6 +47,15 @@ export function OverviewView({
 }) {
   const { locale, t } = useI18n();
   const host = data.hosts[0];
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!host?.bootTime) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [host?.bootTime]);
+
+  const displayUptimeSec = computeDisplayUptimeSeconds(host, nowMs);
 
   const resultTone =
     checkResult && (checkResult.severity_counts.critical > 0 || checkResult.degraded)
@@ -110,7 +134,7 @@ export function OverviewView({
         <div className="card">
           <p className="card-title">{t("overview.uptime")}</p>
           <div className="card-value" style={{ fontSize: 18 }}>
-            {host ? formatUptime(host.uptimeSeconds, locale) : "—"}
+            {host ? formatUptime(displayUptimeSec, locale) : "—"}
           </div>
           <div style={{ color: "var(--text-muted)", fontSize: 12, marginTop: 4 }}>
             {t("overview.lastHeartbeat")}

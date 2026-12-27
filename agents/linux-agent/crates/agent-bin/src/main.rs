@@ -128,7 +128,8 @@ async fn main() {
 
     let sysfs = Arc::new(LocalSysFs::new(&opts.sysfs_root));
     let cmd = Arc::new(OsCommandRunner::default());
-    let host = discover_host(sysfs.as_ref());
+    let host_sysfs = Arc::clone(&sysfs);
+    let host = discover_host(host_sysfs.as_ref());
 
     info!(
         component = "lhm-agent",
@@ -275,7 +276,8 @@ async fn main() {
                     info!(component = "lhm-agent", "Received on-demand manual SCAN request via control socket");
                     let snap = runner.run_once(Duration::from_secs(5)).await;
                     enqueue_snapshot(&mut ipc, &snap, true);
-                    match ipc.connect_and_flush_unix(&host).await {
+                    let fresh_host = discover_host(host_sysfs.as_ref());
+                    match ipc.connect_and_flush_unix(&fresh_host).await {
                         Ok(flushed) => {
                             attempt = 0;
                             info!(component = "lhm-agent", flushed, "Completed manual on-demand global scan");
@@ -297,7 +299,9 @@ async fn main() {
                     continue;
                 }
                 #[cfg(unix)]
-                match ipc.connect_and_flush_unix(&host).await {
+                {
+                    let fresh_host = discover_host(host_sysfs.as_ref());
+                    match ipc.connect_and_flush_unix(&fresh_host).await {
                     Ok(n) => {
                         attempt = 0;
                         info!(component = "lhm-agent", flushed = n, inventory_refreshed = tick_snap.inventory_refreshed, "Flushed IPC batch");
@@ -312,6 +316,7 @@ async fn main() {
                             backoff_secs = backoff.as_secs(),
                             "API unreachable; keeping batch in bounded memory buffer"
                         );
+                    }
                     }
                 }
                 #[cfg(not(unix))]
