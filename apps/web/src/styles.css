@@ -252,11 +252,22 @@ body {
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.25;
   color: var(--accent);
-  padding: 4px 8px;
+  padding: 4px 6px;
   letter-spacing: -0.01em;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: block;
 }
 
 .brand-sub {

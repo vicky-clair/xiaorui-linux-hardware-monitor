@@ -39,7 +39,17 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: (user: UserInf
     <div className="auth-shell">
       <div className="panel auth-card">
         <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-          <h1 style={{ margin: 0, fontSize: 20 }}>Linux Hardware Monitor</h1>
+          <div className="row" style={{ gap: 10 }}>
+            <img
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              className="brand-mark"
+              width={28}
+              height={28}
+            />
+            <h1 style={{ margin: 0, fontSize: 20 }}>Linux Hardware Monitor</h1>
+          </div>
           <div className="row" style={{ gap: 8 }}>
             <ThemeSwitcher />
             <LanguageSwitcher />

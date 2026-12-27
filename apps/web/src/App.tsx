@@ -316,8 +316,18 @@ export function App() {
       <aside className={`sidebar ${drawerOpen ? "drawer-open" : ""}`}>
         <div className="sidebar-header">
           <div className="brand">
-            Linux Hardware Monitor
-            <div className="brand-sub">Protocol v{SCHEMA_VERSION}</div>
+            <img
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              className="brand-mark"
+              width={28}
+              height={28}
+            />
+            <div>
+              <div>Linux Hardware Monitor</div>
+              <div className="brand-sub">Protocol v{SCHEMA_VERSION}</div>
+            </div>
           </div>
           <button
             type="button"

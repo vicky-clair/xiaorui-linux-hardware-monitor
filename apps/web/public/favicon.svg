@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d2238" />
+      <stop offset="100%" stop-color="#071320" />
+    </linearGradient>
+    <linearGradient id="frame" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+    <linearGradient id="pulse" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="55%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#a7f3d0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Chip outer pins (bold enough to read crisply even at 16x16) -->
+  <g stroke="url(#frame)" stroke-width="4" stroke-linecap="round">
+    <line x1="22" y1="3" x2="22" y2="9" />
+    <line x1="32" y1="3" x2="32" y2="9" />
+    <line x1="42" y1="3" x2="42" y2="9" />
+    <line x1="22" y1="55" x2="22" y2="61" />
+    <line x1="32" y1="55" x2="32" y2="61" />
+    <line x1="42" y1="55" x2="42" y2="61" />
+    <line x1="3" y1="22" x2="9" y2="22" />
+    <line x1="3" y1="32" x2="9" y2="32" />
+    <line x1="3" y1="42" x2="9" y2="42" />
+    <line x1="55" y1="22" x2="61" y2="22" />
+    <line x1="55" y1="32" x2="61" y2="32" />
+    <line x1="55" y1="42" x2="61" y2="42" />
+  </g>
+
+  <!-- Main silicon package body -->
+  <rect
+    x="9"
+    y="9"
+    width="46"
+    height="46"
+    rx="11"
+    fill="url(#bg)"
+    stroke="url(#frame)"
+    stroke-width="3.5"
+  />
+
+  <!-- High-contrast hardware telemetry heartbeat wave -->
+  <path
+    d="M15 34 L22.5 34 L27.5 19 L34.5 45 L40 28 L44 34 L49 34"
+    fill="none"
+    stroke="url(#pulse)"
+    stroke-width="5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Live status indicator dot -->
+  <circle cx="49" cy="19" r="3.6" fill="#34d399" />
+</svg>
