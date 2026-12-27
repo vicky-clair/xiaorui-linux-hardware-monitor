@@ -258,7 +258,8 @@ export function StorageView({
                   >
                     {latestDetail.selfTestLastStatus
                       ? `${latestDetail.selfTestLastStatus}${
-                          latestDetail.selfTestLastHours
+                          latestDetail.selfTestLastHours !== null &&
+                          latestDetail.selfTestLastHours !== undefined
                             ? ` (@${latestDetail.selfTestLastHours}h)`
                             : ""
                         }`

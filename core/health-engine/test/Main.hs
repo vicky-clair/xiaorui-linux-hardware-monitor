@@ -172,4 +172,55 @@ main = do
     (Left err, _) -> assertBool ("failed to decode golden analyze-request.json: " <> err) False
     (_, Left err) -> assertBool ("failed to decode golden analyze-response.json: " <> err) False
 
+  -- 9. Regression: non-temperature metrics (Hz, bytes, counters) must not trigger °C-scale false anomalies or trend jitter
+  let mkMetricHistory m vs =
+        zipWith
+          ( \idx v ->
+              HistoryPoint
+                { hpDeviceId = "memory-system-ram"
+                , hpSensorId = "memory-system-ram-" <> m
+                , hpMetric = m
+                , hpValue = Just v
+                , hpQuality = QualityValid
+                , hpCollectedAt = "2026-12-27T0" <> (if idx < 10 then "0" else "") <> ":00:00Z"
+                }
+          )
+          ([0 :: Int ..])
+          vs
+      ramHist = mkMetricHistory "memory_used" [3229000000, 3228000000, 3230000000, 3193000000, 3193500000]
+      freqHist = mkMetricHistory "frequency" [2800000000, 2800000000, 2800000000, 2800004000, 2800004000]
+  assertBool "RAM byte delta does not trigger °C anomaly" (null (detectAnomalies ramHist))
+  assertBool "CPU Hz jitter does not trigger °C anomaly" (null (detectAnomalies freqHist))
+  assertBool "CPU Hz 0.0001% jitter is TrendStable" (computeTrend freqHist == TrendStable)
+  assertBool "RAM 1% fluctuation is TrendStable" (computeTrend ramHist == TrendStable)
+
+  -- 10. Regression: offline device evaluates to SeverityUnknown + score Nothing (never 100 / Normal)
+  let offlineReq =
+        AnalyzeRequest
+          { reqSchemaVersion = "1.1"
+          , reqHostId = "debian-host-01"
+          , reqEvaluatedAt = "2026-12-27T04:00:00Z"
+          , reqRuleVersion = "rules-v1"
+          , reqDevices = [AnalyzeDeviceRef "net-pci-0000-01-00-0" DevNetwork DeviceOffline]
+          , reqReadings =
+              [ (mkReading "temperature" 0 QualityValid)
+                  { readingDeviceId = "net-pci-0000-01-00-0"
+                  , readingSensorId = "net-pci-0000-01-00-0-rx-errors"
+                  , readingMetric = "rx_errors"
+                  , readingUnit = UnitCount
+                  }
+              ]
+          , reqHistoryPoints = []
+          , reqRules = []
+          , reqHardwareLimits = []
+          , reqPrevAlertStates = []
+          }
+      offlineResp = analyze offlineReq
+  case respAnalysisResults offlineResp of
+    [offRes] ->
+      assertBool
+        "offline device must be SeverityUnknown with score Nothing"
+        (resSeverity offRes == SeverityUnknown && resScore offRes == Nothing)
+    _ -> assertBool "expected 1 offline device result" False
+
   putStrLn "All Haskell health-engine Phase 4 tests passed."

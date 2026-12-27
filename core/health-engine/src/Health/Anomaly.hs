@@ -13,14 +13,17 @@ import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
 import Health.Protocol (AnomalyRecord (..), HistoryPoint (..), ReadingQuality (..))
 
--- | Pure anomaly detection over valid history points:
---   1. Robust MAD (Median Absolute Deviation) modified Z-score >= 3.5 with delta >= 6.0
+-- | Pure thermal anomaly detection over valid temperature history points:
+--   1. Robust MAD (Median Absolute Deviation) modified Z-score >= 3.5 with delta >= 6.0 °C
 --      (resistant to single prior outliers contaminating mean/std).
---   2. Classic Z-score fallback (|z| >= 3.0 and delta >= 8.0) when baseline MAD is 0.
---   3. Sudden single-step jump (|latest - previous| >= 12.0) to catch abrupt cooling failure.
+--   2. Classic Z-score fallback (|z| >= 3.0 and delta >= 8.0 °C) when baseline MAD is 0.
+--   3. Sudden single-step jump (|latest - previous| >= 12.0 °C) to catch abrupt cooling failure.
+-- Non-temperature metrics (Hz in 10^9, bytes in 10^9, workload utilization bursts, cumulative counters)
+-- are intentionally skipped here so °C-calibrated thresholds never cause false deductions.
 detectAnomalies :: [HistoryPoint] -> [AnomalyRecord]
 detectAnomalies pts =
-  let vals = mapMaybe validVal pts
+  let tempPts = filter (\hp -> hpMetric hp == "temperature") pts
+      vals = mapMaybe validVal tempPts
    in case reverse vals of
         (latest : prev@(prevLast : _ : _ : _)) ->
           let med = median prev

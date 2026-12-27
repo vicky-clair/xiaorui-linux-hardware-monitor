@@ -67,6 +67,28 @@ scoreDevice hostId ruleVer analyzedAt dev readings thSrc trend anomalies correla
                 ]
             , resAnalyzedAt = analyzedAt
             }
+        else if refDeviceStatus dev == DeviceOffline
+          then
+            AnalysisResultRecord
+              { resHostId = hostId
+              , resDeviceId = refDeviceId dev
+              , resSeverity = SeverityUnknown
+              , resScore = Nothing
+              , resEngineVersion = engineVersion engineInfo
+              , resRuleVersion = ruleVer
+              , resThresholdSource = thSrc
+              , resTrend = TrendInsufficientData
+              , resAnomalies = []
+              , resCorrelations = []
+              , resFactors =
+                  [ ScoreFactorRecord
+                      { factorRecMetric = "device_status"
+                      , factorRecDelta = 0.0
+                      , factorRecReason = "DEVICE_OFFLINE: device is currently offline; health score unavailable"
+                      }
+                  ]
+              , resAnalyzedAt = analyzedAt
+              }
         else
           if null validReadings
             then

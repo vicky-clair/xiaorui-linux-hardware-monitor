@@ -1358,6 +1358,11 @@ export function translateAnalysisText(locale: Locale, text: string): string {
       ? "设备处于待机状态（未唤醒），不计入扣分"
       : "デバイスはスタンバイ状態（未起床）のため減点対象外です";
   }
+  if (text.includes("DEVICE_OFFLINE")) {
+    return locale === "zh"
+      ? "设备当前处于离线状态，暂无法评估健康分"
+      : "デバイスは現在オフラインのため健全性スコアを算出できません";
+  }
   if (text.includes("Health engine unavailable")) {
     return locale === "zh"
       ? "健康分析引擎暂不可达，已降级为未知状态"
@@ -1368,7 +1373,11 @@ export function translateAnalysisText(locale: Locale, text: string): string {
       ? "当前无有效可评分传感器采样"
       : "評価可能な有効センサー計測値がありません";
   }
-  if (text.includes("within normal") || text.includes("Healthy baseline")) {
+  if (
+    text.includes("within normal") ||
+    text.includes("Healthy baseline") ||
+    text.includes("expected thresholds")
+  ) {
     return locale === "zh"
       ? "各项已采集指标处于正常基准范围内"
       : "取得済みの各メトリクスは正常基準範囲内です";

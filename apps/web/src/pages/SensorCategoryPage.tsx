@@ -63,21 +63,23 @@ export function SensorCategoryPage({
         setDevices(matchedDevices);
         setSensors(matchedSensors);
 
-        const entries = await Promise.all(
-          matchedSensors
-            .filter((s) => s.capabilityStatus === "supported")
-            .slice(0, 30)
-            .map(async (s) => {
+        const supportedSensors = matchedSensors.filter((s) => s.capabilityStatus === "supported");
+        const map: Record<string, RawReadingRow> = {};
+        const chunkSize = 20;
+        for (let i = 0; i < supportedSensors.length; i += chunkSize) {
+          const chunk = supportedSensors.slice(i, i + chunkSize);
+          const entries = await Promise.all(
+            chunk.map(async (s) => {
               const res = await api
                 .sensorReadings(s.sensorId, { granularity: "raw", limit: 1 })
                 .catch(() => null);
               const first = res?.items[0] as RawReadingRow | undefined;
               return first ? ([s.sensorId, first] as const) : null;
             }),
-        );
-        const map: Record<string, RawReadingRow> = {};
-        for (const e of entries) {
-          if (e) map[e[0]] = e[1];
+          );
+          for (const e of entries) {
+            if (e) map[e[0]] = e[1];
+          }
         }
         setInitialLatest(map);
       })
